@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="oled_black">#000000</color>
+    <color name="surface_card">#12151A</color>
+    <color name="surface_elevated">#1C2128</color>
+    <color name="stroke_subtle">#2A313C</color>
+
+    <color name="text_primary">#F4F7FA</color>
+    <color name="text_secondary">#9AA4B2</color>
+    <color name="text_muted">#667080</color>
+
+    <color name="accent_green">#00E5A0</color>
+    <color name="accent_green_dark">#0A3B2D</color>
+    <color name="accent_amber">#FF9F1C</color>
+    <color name="accent_red">#FF4D4F</color>
+    <color name="accent_red_dark">#3D1214</color>
+    <color name="accent_cyan">#38BDF8</color>
+
+    <color name="pocket_overlay">#F2000000</color>
+</resources>

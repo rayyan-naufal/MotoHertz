@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MotoHertz</string>
+    <string name="settings_title">Settings</string>
+    <string name="content_desc_settings">Open Settings</string>
+    <string name="version_pill">v%1$s</string>
+    <string name="version_footer">MotoHertz v%1$s (build %2$d) • IMA-ADPCM • 100%% Local</string>
+
+    <!-- Main Screen -->
+    <string name="status_idle">Idle</string>
+    <string name="status_linked">Linked</string>
+    <string name="label_rtt_placeholder">RTT — ms</string>
+    <string name="label_temp_placeholder">Temp — °C</string>
+    <string name="label_route_placeholder">Audio: Idle</string>
+    <string name="label_mic_level">Mic Level</string>
+    <string name="format_transport_status">%1$s • %2$s</string>
+    <string name="format_role_pin">%1$s • PIN %2$s</string>
+    <string name="format_rtt_ms">RTT %1$dms</string>
+    <string name="format_temp_c">L %1$.1f°C</string>
+    <string name="format_temp_both">L %1$.1f°C • P %2$.1f°C</string>
+    <string name="format_audio_route">Audio: %1$s</string>
+    <string name="format_mic_db">%1$.0f dB</string>
+    <string name="label_mic_db_placeholder">— dB</string>
+    <string name="indicator_rx">RX</string>
+    <string name="indicator_tx">TX</string>
+    <string name="status_mic_test">Mic Test • Local</string>
+    <string name="format_output_btn">Out: %1$s</string>
+    <string name="action_show_qr">Show QR</string>
+    <string name="action_scan_qr">Scan QR</string>
+    <string name="action_close">Close</string>
+    <string name="qr_host_title">Room QR Code</string>
+    <string name="qr_host_subtitle">Scan from the Client phone to join this room</string>
+    <string name="qr_host_pin_format">PIN: %1$s</string>
+    <string name="qr_host_bt_format">%1$s • BT %2$s</string>
+    <string name="qr_host_bt_pin_only">PIN-only QR (Bluetooth MAC unavailable on this OS)</string>
+    <string name="qr_scan_prompt">Scan Host MotoHertz QR code</string>
+    <string name="qr_scan_success">Joined PIN %1$s as Client</string>
+    <string name="qr_scan_success_with_host">Joined %1$s (PIN %2$s) as Client</string>
+    <string name="qr_scan_invalid">Invalid MotoHertz QR code</string>
+    <string name="toast_camera_perm_needed">Camera permission is required to scan QR codes.</string>
+    <string name="label_audio_output">Audio Output Speaker</string>
+    <string name="label_sound_cues">Sound Cues (Beeps)</string>
+    <string name="desc_sound_cues">Short tones for peer linked, dropped, mute/unmute, and PTT start/end.</string>
+    <string name="action_start_mic_test">Start Mic Test (Loopback)</string>
+    <string name="action_stop_mic_test">Stop Mic Test</string>
+    <string name="desc_mic_test">Hear your own mic through the selected output (Speaker / BT TWS / Earpiece) with zero network.</string>
+    <string name="desc_qr_tip">Tip: Use Show QR / Scan QR on the main screen for instant room setup.</string>
+
+    <string name="mode_ptt">PTT</string>
+    <string name="mode_vox">VOX</string>
+    <string name="mode_open_mic">Open Mic</string>
+
+    <string name="ptt_hold_to_talk">HOLD TO TALK</string>
+    <string name="ptt_transmitting">TRANSMITTING</string>
+    <string name="ptt_vox_listening">VOX LISTENING</string>
+    <string name="ptt_vox_talking">VOX ACTIVE</string>
+    <string name="ptt_open_mic_live">OPEN MIC LIVE</string>
+    <string name="ptt_muted">MUTED</string>
+    <string name="ptt_tap_start_first">START SESSION FIRST</string>
+
+    <string name="action_start_session">Start Session</string>
+    <string name="action_stop_session">Stop Session</string>
+    <string name="action_mute">Mute</string>
+    <string name="action_unmute">Unmute</string>
+    <string name="action_stop">Stop</string>
+    <string name="action_pocket_lock">Pocket Lock</string>
+
+    <!-- Pocket Lock Overlay -->
+    <string name="pocket_lock_title">POCKET LOCK ACTIVE</string>
+    <string name="pocket_lock_subtitle">Screen touches blocked.\nTWS tap still toggles Mute / PTT.</string>
+    <string name="pocket_unlock_hint">Hold 1.5s to Unlock</string>
+
+    <!-- Notification -->
+    <string name="notif_channel_name">MotoHertz Active Session</string>
+    <string name="notif_channel_desc">Keeps voice intercom active while screen is off</string>
+    <string name="notif_mode_btn">Mode: %1$s</string>
+
+    <!-- Settings Screen -->
+    <string name="section_connection">Connection</string>
+    <string name="label_role">Device Role</string>
+    <string name="role_host">Host (Rider)</string>
+    <string name="role_client">Client (Pillion)</string>
+    <string name="label_room_pin">4-Digit Room PIN (Default 1234)</string>
+    <string name="hint_room_pin">1234</string>
+    <string name="label_transport_preset">Transport &amp; Fallback Priority</string>
+    <string name="label_bt_peer">Bluetooth Paired Peer (Client Mode)</string>
+    <string name="bt_peer_none">Not selected</string>
+    <string name="action_pick_bt_peer">Pick Paired Device</string>
+    <string name="toast_no_paired_bt">No paired Bluetooth devices found. Pair phones in Android Bluetooth settings first.</string>
+    <string name="toast_bt_perm_needed">Grant Bluetooth Connect permission to list paired devices.</string>
+
+    <string name="section_mic_audio">Microphone &amp; VOX</string>
+    <string name="label_default_mic_mode">Default Mic Mode</string>
+    <string name="label_vox_threshold">VOX Threshold: %1$d dBFS</string>
+    <string name="label_vox_hangover">VOX Hangover: %1$d ms</string>
+    <string name="label_mic_gain">Mic Gain: %1$d%%</string>
+
+    <string name="section_tws_dsp">TWS &amp; Hardware DSP</string>
+    <string name="label_keep_voice_open">Keep MODE_IN_COMMUNICATION Open</string>
+    <string name="desc_keep_voice_open">Prevents TWS Bluetooth switching beeps &amp; dropouts between sentences. Disable to keep stereo A2DP music when idle.</string>
+    <string name="label_hw_ns">Hardware Noise Suppressor (NS)</string>
+    <string name="label_hw_aec">Hardware Echo Canceler (AEC)</string>
+    <string name="label_hw_agc">Hardware Auto Gain (AGC)</string>
+
+    <string name="section_battery">Battery &amp; Screen-Off Reliability</string>
+    <string name="action_ignore_battery_opt">Disable Battery Optimization</string>
+    <string name="battery_opt_already_disabled">Battery Optimization: Unrestricted</string>
+    <string name="oem_checklist_text">Samsung One UI (S22):\n• App Info → Battery → Unrestricted\n• Device Care → Battery → Background usage limits → add MotoHertz to Never sleeping apps\n\nXiaomi MIUI / HyperOS (Redmi Note 12):\n• App Info → Enable Autostart\n• Battery saver → No restrictions\n• Lock MotoHertz in Recents if needed</string>
+
+    <string name="toast_permissions_required">Grant Microphone, Bluetooth, and Nearby Wi-Fi permissions to start intercom.</string>
+    <string name="toast_pin_invalid">Room PIN must be exactly 4 digits.</string>
+</resources>
