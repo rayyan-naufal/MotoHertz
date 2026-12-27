@@ -2,24 +2,38 @@ package com.motohertz.intercom.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.compose.runtime.Immutable
 import com.motohertz.intercom.audio.AudioOutputMode
 import com.motohertz.intercom.core.PacketProtocol
 import com.motohertz.intercom.core.VoxDetector
+import com.motohertz.intercom.domain.RiderAvatars
+import com.motohertz.intercom.domain.RidingMode
+import com.motohertz.intercom.domain.WindFilterLevel
+import com.motohertz.intercom.transport.TransportId
 import com.motohertz.intercom.transport.TransportPreset
 import com.motohertz.intercom.transport.TransportRole
 
-enum class MicMode(val label: String) {
-    PTT("PTT"),
-    VOX("VOX"),
-    OPEN_MIC("Open Mic");
+enum class MicMode(val label: String, val wireCode: Int) {
+    PTT("PTT", PacketProtocol.MIC_MODE_CODE_PTT),
+    VOX("VOX", PacketProtocol.MIC_MODE_CODE_VOX),
+    OPEN_MIC("Open Mic", PacketProtocol.MIC_MODE_CODE_OPEN_MIC);
 
     fun next(): MicMode = when (this) {
         PTT -> VOX
         VOX -> OPEN_MIC
         OPEN_MIC -> PTT
     }
+
+    companion object {
+        fun fromWireCode(code: Int): MicMode = when (code) {
+            PacketProtocol.MIC_MODE_CODE_PTT -> PTT
+            PacketProtocol.MIC_MODE_CODE_OPEN_MIC -> OPEN_MIC
+            else -> VOX
+        }
+    }
 }
 
+@Immutable
 data class IntercomConfig(
     val role: TransportRole,
     val roomPin: String,
@@ -37,12 +51,79 @@ data class IntercomConfig(
     val btPeerAddress: String,
     val btPeerName: String,
     val directIpHost: String,
-    val directIpPort: Int
+    val directIpPort: Int,
+    // v1.0.0 fields (defaulted for full backward compatibility with v0.2.0 callers)
+    val riderCallsign: String = AppPrefs.DEFAULT_RIDER_CALLSIGN,
+    val avatarId: Int = RiderAvatars.DEFAULT_ID,
+    val roomName: String = "",
+    val onboardingCompleted: Boolean = false,
+    val windFilterLevel: WindFilterLevel = WindFilterLevel.MEDIUM,
+    val adaptiveWindFloor: Boolean = true,
+    val voxAdaptiveMarginDb: Int = AppPrefs.DEFAULT_VOX_ADAPTIVE_MARGIN_DB,
+    val hapticFeedbackEnabled: Boolean = true,
+    val volumeKeyControlEnabled: Boolean = true,
+    val mapsDuckingEnabled: Boolean = true,
+    val wifiDirectEnabled: Boolean = true,
+    val lanUdpEnabled: Boolean = true,
+    val bluetoothEnabled: Boolean = true,
+    val internetRelayEnabled: Boolean = false,
+    val internetRelayUrl: String = "",
+    val internetRoomCode: String = "",
+    val thermalEcoAutoEnabled: Boolean = true,
+    val preferredRidingMode: RidingMode = RidingMode.POCKET_LOCK
 )
 
-class AppPrefs(context: Context) {
-    private val prefs: SharedPreferences =
+class AppPrefs(private val prefs: SharedPreferences) {
+
+    constructor(context: Context) : this(
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    )
+
+    // -------------------------------------------------------------------------
+    // Rider Profile & Onboarding
+    // -------------------------------------------------------------------------
+
+    var riderCallsign: String
+        get() = prefs.getString(KEY_RIDER_CALLSIGN, DEFAULT_RIDER_CALLSIGN)
+            ?.trim()
+            ?.take(MAX_CALLSIGN_LEN)
+            ?.trim()
+            ?.ifBlank { DEFAULT_RIDER_CALLSIGN }
+            ?: DEFAULT_RIDER_CALLSIGN
+        set(value) {
+            val clean = value.trim().take(MAX_CALLSIGN_LEN).trim().ifBlank { DEFAULT_RIDER_CALLSIGN }
+            prefs.edit().putString(KEY_RIDER_CALLSIGN, clean).apply()
+        }
+
+    var avatarId: Int
+        get() = RiderAvatars.clampId(prefs.getInt(KEY_AVATAR_ID, RiderAvatars.DEFAULT_ID))
+        set(value) = prefs.edit().putInt(KEY_AVATAR_ID, RiderAvatars.clampId(value)).apply()
+
+    var roomName: String
+        get() = prefs.getString(KEY_ROOM_NAME, "")?.trim()?.take(MAX_ROOM_NAME_LEN)?.trim().orEmpty()
+        set(value) = prefs.edit().putString(KEY_ROOM_NAME, value.trim().take(MAX_ROOM_NAME_LEN).trim()).apply()
+
+    var onboardingCompleted: Boolean
+        get() = prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
+        set(value) = prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETED, value).apply()
+
+    var recentRooms: List<RecentRoom>
+        get() = RecentRoomCodec.decodeList(prefs.getString(KEY_RECENT_ROOMS, "").orEmpty())
+        set(value) = prefs.edit().putString(KEY_RECENT_ROOMS, RecentRoomCodec.encodeList(value)).apply()
+
+    fun recordRecentRoom(room: RecentRoom): List<RecentRoom> {
+        val updated = RecentRoomCodec.upsert(recentRooms, room)
+        recentRooms = updated
+        return updated
+    }
+
+    fun clearRecentRooms() {
+        prefs.edit().remove(KEY_RECENT_ROOMS).apply()
+    }
+
+    // -------------------------------------------------------------------------
+    // Room Role, PIN & Transports
+    // -------------------------------------------------------------------------
 
     var role: TransportRole
         get() = runCatching {
@@ -59,17 +140,88 @@ class AppPrefs(context: Context) {
     var transportPreset: TransportPreset
         get() = runCatching {
             TransportPreset.valueOf(
-                prefs.getString(KEY_TRANSPORT_PRESET, TransportPreset.AUTO_WIFI_FIRST.name)
-                    ?: TransportPreset.AUTO_WIFI_FIRST.name
+                prefs.getString(KEY_TRANSPORT_PRESET, TransportPreset.AUTO_SMART.name)
+                    ?: TransportPreset.AUTO_SMART.name
             )
-        }.getOrDefault(TransportPreset.AUTO_WIFI_FIRST)
+        }.getOrDefault(TransportPreset.AUTO_SMART)
         set(value) = prefs.edit().putString(KEY_TRANSPORT_PRESET, value.name).apply()
+
+    var wifiDirectEnabled: Boolean
+        get() = prefs.getBoolean(KEY_WIFI_DIRECT_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_WIFI_DIRECT_ENABLED, value).apply()
+
+    var lanUdpEnabled: Boolean
+        get() = prefs.getBoolean(KEY_LAN_UDP_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_LAN_UDP_ENABLED, value).apply()
+
+    var bluetoothEnabled: Boolean
+        get() = prefs.getBoolean(KEY_BLUETOOTH_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_BLUETOOTH_ENABLED, value).apply()
+
+    var internetRelayEnabled: Boolean
+        get() = prefs.getBoolean(KEY_INTERNET_RELAY_ENABLED, false)
+        set(value) = prefs.edit().putBoolean(KEY_INTERNET_RELAY_ENABLED, value).apply()
+
+    var internetRelayUrl: String
+        get() = prefs.getString(KEY_INTERNET_RELAY_URL, "")?.trim().orEmpty()
+        set(value) = prefs.edit().putString(KEY_INTERNET_RELAY_URL, value.trim()).apply()
+
+    var internetRoomCode: String
+        get() = prefs.getString(KEY_INTERNET_ROOM_CODE, "")?.trim()?.uppercase().orEmpty()
+        set(value) {
+            val clean = value.trim().uppercase().filter { it.isLetterOrDigit() }.take(10)
+            prefs.edit().putString(KEY_INTERNET_ROOM_CODE, clean).apply()
+        }
+
+    /**
+     * Resolves the ordered list of transports according to [transportPreset] filtered by the
+     * user's individual transport toggles (always falls back to the preset order if all disabled).
+     */
+    fun effectiveOrderedTransports(): List<TransportId> {
+        val base = transportPreset.orderedTransports()
+        val filtered = base.filter { id ->
+            when (id) {
+                TransportId.LAN_UDP -> lanUdpEnabled
+                TransportId.WIFI_DIRECT -> wifiDirectEnabled
+                TransportId.BLUETOOTH_RFCOMM -> bluetoothEnabled
+                TransportId.INTERNET_RELAY -> internetRelayEnabled
+                @Suppress("DEPRECATION")
+                TransportId.DIRECT_UDP_IP -> lanUdpEnabled
+            }
+        }
+        return filtered.ifEmpty { base }
+    }
+
+    // -------------------------------------------------------------------------
+    // Audio, Wind DSP, VOX & Earcons
+    // -------------------------------------------------------------------------
 
     var micMode: MicMode
         get() = runCatching {
             MicMode.valueOf(prefs.getString(KEY_MIC_MODE, MicMode.VOX.name) ?: MicMode.VOX.name)
         }.getOrDefault(MicMode.VOX)
         set(value) = prefs.edit().putString(KEY_MIC_MODE, value.name).apply()
+
+    var windFilterLevel: WindFilterLevel
+        get() = runCatching {
+            WindFilterLevel.valueOf(
+                prefs.getString(KEY_WIND_FILTER_LEVEL, WindFilterLevel.MEDIUM.name)
+                    ?: WindFilterLevel.MEDIUM.name
+            )
+        }.getOrDefault(WindFilterLevel.MEDIUM)
+        set(value) = prefs.edit().putString(KEY_WIND_FILTER_LEVEL, value.name).apply()
+
+    var adaptiveWindFloor: Boolean
+        get() = prefs.getBoolean(KEY_ADAPTIVE_WIND_FLOOR, true)
+        set(value) = prefs.edit().putBoolean(KEY_ADAPTIVE_WIND_FLOOR, value).apply()
+
+    var voxAdaptiveMarginDb: Int
+        get() = prefs.getInt(KEY_VOX_ADAPTIVE_MARGIN_DB, DEFAULT_VOX_ADAPTIVE_MARGIN_DB)
+            .coerceIn(MIN_VOX_ADAPTIVE_MARGIN_DB, MAX_VOX_ADAPTIVE_MARGIN_DB)
+        set(value) = prefs.edit().putInt(
+            KEY_VOX_ADAPTIVE_MARGIN_DB,
+            value.coerceIn(MIN_VOX_ADAPTIVE_MARGIN_DB, MAX_VOX_ADAPTIVE_MARGIN_DB)
+        ).apply()
 
     var voxThresholdDb: Int
         get() = prefs.getInt(KEY_VOX_THRESHOLD_DB, VoxDetector.DEFAULT_THRESHOLD_DB.toInt())
@@ -80,11 +232,11 @@ class AppPrefs(context: Context) {
         ).apply()
 
     var voxHangoverMs: Int
-        get() = prefs.getInt(KEY_VOX_HANGOVER_MS, VoxDetector.DEFAULT_HANGOVER_MS.toInt())
-            .coerceIn(VoxDetector.MIN_HANGOVER_MS.toInt(), VoxDetector.MAX_HANGOVER_MS.toInt())
+        get() = prefs.getInt(KEY_VOX_HANGOVER_MS, DEFAULT_VOX_HANGOVER_MS)
+            .coerceIn(MIN_VOX_HANGOVER_MS, MAX_VOX_HANGOVER_MS)
         set(value) = prefs.edit().putInt(
             KEY_VOX_HANGOVER_MS,
-            value.coerceIn(VoxDetector.MIN_HANGOVER_MS.toInt(), VoxDetector.MAX_HANGOVER_MS.toInt())
+            value.coerceIn(MIN_VOX_HANGOVER_MS, MAX_VOX_HANGOVER_MS)
         ).apply()
 
     var micGainPercent: Int
@@ -108,9 +260,41 @@ class AppPrefs(context: Context) {
         }.getOrDefault(AudioOutputMode.AUTO)
         set(value) = prefs.edit().putString(KEY_AUDIO_OUTPUT_MODE, value.name).apply()
 
+    /** Soft synthesized earcons enabled. */
     var soundCuesEnabled: Boolean
         get() = prefs.getBoolean(KEY_SOUND_CUES_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_SOUND_CUES_ENABLED, value).apply()
+
+    var softEarconsEnabled: Boolean
+        get() = soundCuesEnabled
+        set(value) {
+            soundCuesEnabled = value
+        }
+
+    var hapticFeedbackEnabled: Boolean
+        get() = prefs.getBoolean(KEY_HAPTIC_FEEDBACK, true)
+        set(value) = prefs.edit().putBoolean(KEY_HAPTIC_FEEDBACK, value).apply()
+
+    var volumeKeyControlEnabled: Boolean
+        get() = prefs.getBoolean(KEY_VOLUME_KEY_CONTROL, true)
+        set(value) = prefs.edit().putBoolean(KEY_VOLUME_KEY_CONTROL, value).apply()
+
+    var mapsDuckingEnabled: Boolean
+        get() = prefs.getBoolean(KEY_MAPS_DUCKING, true)
+        set(value) = prefs.edit().putBoolean(KEY_MAPS_DUCKING, value).apply()
+
+    var thermalEcoAutoEnabled: Boolean
+        get() = prefs.getBoolean(KEY_THERMAL_ECO_AUTO, true)
+        set(value) = prefs.edit().putBoolean(KEY_THERMAL_ECO_AUTO, value).apply()
+
+    var preferredRidingMode: RidingMode
+        get() = runCatching {
+            RidingMode.valueOf(
+                prefs.getString(KEY_PREFERRED_RIDING_MODE, RidingMode.POCKET_LOCK.name)
+                    ?: RidingMode.POCKET_LOCK.name
+            )
+        }.getOrDefault(RidingMode.POCKET_LOCK)
+        set(value) = prefs.edit().putString(KEY_PREFERRED_RIDING_MODE, value.name).apply()
 
     var hwNoiseSuppressor: Boolean
         get() = prefs.getBoolean(KEY_HW_NS, true)
@@ -123,6 +307,10 @@ class AppPrefs(context: Context) {
     var hwAutoGain: Boolean
         get() = prefs.getBoolean(KEY_HW_AGC, true)
         set(value) = prefs.edit().putBoolean(KEY_HW_AGC, value).apply()
+
+    // -------------------------------------------------------------------------
+    // Saved Peer Hints (Legacy + Quick Reconnect fallback)
+    // -------------------------------------------------------------------------
 
     var btPeerAddress: String
         get() = prefs.getString(KEY_BT_PEER_ADDRESS, "") ?: ""
@@ -157,27 +345,78 @@ class AppPrefs(context: Context) {
         btPeerAddress = btPeerAddress,
         btPeerName = btPeerName,
         directIpHost = directIpHost,
-        directIpPort = directIpPort
+        directIpPort = directIpPort,
+        riderCallsign = riderCallsign,
+        avatarId = avatarId,
+        roomName = roomName,
+        onboardingCompleted = onboardingCompleted,
+        windFilterLevel = windFilterLevel,
+        adaptiveWindFloor = adaptiveWindFloor,
+        voxAdaptiveMarginDb = voxAdaptiveMarginDb,
+        hapticFeedbackEnabled = hapticFeedbackEnabled,
+        volumeKeyControlEnabled = volumeKeyControlEnabled,
+        mapsDuckingEnabled = mapsDuckingEnabled,
+        wifiDirectEnabled = wifiDirectEnabled,
+        lanUdpEnabled = lanUdpEnabled,
+        bluetoothEnabled = bluetoothEnabled,
+        internetRelayEnabled = internetRelayEnabled,
+        internetRelayUrl = internetRelayUrl,
+        internetRoomCode = internetRoomCode,
+        thermalEcoAutoEnabled = thermalEcoAutoEnabled,
+        preferredRidingMode = preferredRidingMode
     )
 
     companion object {
         private const val PREFS_NAME = "motohertz_prefs"
 
-        const val MIN_MIC_GAIN_PERCENT = 50
-        const val MAX_MIC_GAIN_PERCENT = 300
-        const val DEFAULT_MIC_GAIN_PERCENT = 120
-        const val DEFAULT_DIRECT_IP_PORT = 45679
+        const val DEFAULT_RIDER_CALLSIGN: String = "Rider"
+        const val MAX_CALLSIGN_LEN: Int = 16
+        const val MAX_ROOM_NAME_LEN: Int = 20
+
+        const val MIN_VOX_HANGOVER_MS: Int = 300
+        const val MAX_VOX_HANGOVER_MS: Int = 3000
+        const val DEFAULT_VOX_HANGOVER_MS: Int = 900
+
+        const val MIN_VOX_ADAPTIVE_MARGIN_DB: Int = 6
+        const val MAX_VOX_ADAPTIVE_MARGIN_DB: Int = 12
+        const val DEFAULT_VOX_ADAPTIVE_MARGIN_DB: Int = 8
+
+        const val MIN_MIC_GAIN_PERCENT: Int = 50
+        const val MAX_MIC_GAIN_PERCENT: Int = 300
+        const val DEFAULT_MIC_GAIN_PERCENT: Int = 120
+        const val DEFAULT_DIRECT_IP_PORT: Int = 45679
+
+        private const val KEY_RIDER_CALLSIGN = "rider_callsign"
+        private const val KEY_AVATAR_ID = "avatar_id"
+        private const val KEY_ROOM_NAME = "room_name"
+        private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
+        private const val KEY_RECENT_ROOMS = "recent_rooms"
 
         private const val KEY_ROLE = "role"
         private const val KEY_ROOM_PIN = "room_pin"
         private const val KEY_TRANSPORT_PRESET = "transport_preset"
+        private const val KEY_WIFI_DIRECT_ENABLED = "transport_wifi_direct_enabled"
+        private const val KEY_LAN_UDP_ENABLED = "transport_lan_udp_enabled"
+        private const val KEY_BLUETOOTH_ENABLED = "transport_bluetooth_enabled"
+        private const val KEY_INTERNET_RELAY_ENABLED = "transport_internet_relay_enabled"
+        private const val KEY_INTERNET_RELAY_URL = "internet_relay_url"
+        private const val KEY_INTERNET_ROOM_CODE = "internet_room_code"
+
         private const val KEY_MIC_MODE = "mic_mode"
+        private const val KEY_WIND_FILTER_LEVEL = "wind_filter_level"
+        private const val KEY_ADAPTIVE_WIND_FLOOR = "vox_adaptive_floor"
+        private const val KEY_VOX_ADAPTIVE_MARGIN_DB = "vox_adaptive_margin_db"
         private const val KEY_VOX_THRESHOLD_DB = "vox_threshold_db"
         private const val KEY_VOX_HANGOVER_MS = "vox_hangover_ms"
         private const val KEY_MIC_GAIN_PERCENT = "mic_gain_percent"
         private const val KEY_KEEP_VOICE_CHANNEL_OPEN = "keep_voice_channel_open"
         private const val KEY_AUDIO_OUTPUT_MODE = "audio_output_mode"
         private const val KEY_SOUND_CUES_ENABLED = "sound_cues_enabled"
+        private const val KEY_HAPTIC_FEEDBACK = "haptic_feedback_enabled"
+        private const val KEY_VOLUME_KEY_CONTROL = "volume_key_control_enabled"
+        private const val KEY_MAPS_DUCKING = "maps_ducking_enabled"
+        private const val KEY_THERMAL_ECO_AUTO = "eco_thermal_auto"
+        private const val KEY_PREFERRED_RIDING_MODE = "preferred_riding_mode"
         private const val KEY_HW_NS = "hw_ns"
         private const val KEY_HW_AEC = "hw_aec"
         private const val KEY_HW_AGC = "hw_agc"
