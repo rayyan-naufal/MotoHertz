@@ -1,17 +1,22 @@
 package com.motohertz.intercom.audio
 
-import android.media.AudioManager
-import android.media.ToneGenerator
-import android.os.Handler
-import android.os.HandlerThread
-import android.util.Log
+import com.motohertz.intercom.core.AudioMixer
+import com.motohertz.intercom.domain.EarconType
 
 /**
- * Lightweight non-blocking tone cues played over [AudioManager.STREAM_VOICE_CALL] so riders hear
- * connection/mute/PTT state transitions inside TWS earbuds or speaker without looking at the screen.
+ * Thin compatibility delegator over [EarconPlayer] retained until Phase 3 migrates
+ * `IntercomService` directly to [AudioEngine.playEarcon] / [EarconPlayer].
+ *
+ * Eliminates v0.2.0's harsh DTMF `ToneGenerator` and idle `HandlerThread` immediately while
+ * preserving exact v0.2.0 method signatures.
  */
-class ToneCuePlayer {
-
+@Deprecated(
+    message = "Replaced by EarconPlayer + AudioMixer; thin compat shim kept until Phase 3 removes it from IntercomService",
+    replaceWith = ReplaceWith("EarconPlayer")
+)
+class ToneCuePlayer(
+    private val earconPlayer: EarconPlayer = EarconPlayer()
+) {
     enum class Cue {
         PEER_CONNECTED,
         PEER_DISCONNECTED,
@@ -21,87 +26,36 @@ class ToneCuePlayer {
         PTT_END
     }
 
-    @Volatile
-    var enabled: Boolean = true
-
-    private var thread: HandlerThread? = null
-    private var handler: Handler? = null
-    private var toneGenerator: ToneGenerator? = null
-
-    @Synchronized
-    fun start() {
-        if (thread != null) return
-        val t = HandlerThread("MotoHertz-ToneCue").apply { start() }
-        thread = t
-        val h = Handler(t.looper)
-        handler = h
-        h.post {
-            toneGenerator = runCatching {
-                ToneGenerator(AudioManager.STREAM_VOICE_CALL, TONE_VOLUME_PERCENT)
-            }.onFailure {
-                Log.w(TAG, "ToneGenerator unavailable", it)
-            }.getOrNull()
+    var enabled: Boolean
+        get() = earconPlayer.enabled
+        set(value) {
+            earconPlayer.enabled = value
         }
+
+    fun attachMixer(mixer: AudioMixer?) {
+        earconPlayer.attachMixer(mixer)
+    }
+
+    fun start() {
+        earconPlayer.prepare()
     }
 
     fun play(cue: Cue) {
         if (!enabled) return
-        val h = synchronized(this) { handler } ?: return
-        h.post {
-            val tg = toneGenerator ?: return@post
-            runCatching {
-                when (cue) {
-                    Cue.PEER_CONNECTED -> {
-                        tg.startTone(ToneGenerator.TONE_PROP_ACK, 120)
-                    }
-
-                    Cue.PEER_DISCONNECTED -> {
-                        tg.startTone(ToneGenerator.TONE_PROP_NACK, 180)
-                    }
-
-                    Cue.MUTED -> {
-                        tg.startTone(ToneGenerator.TONE_PROP_BEEP2, 90)
-                    }
-
-                    Cue.UNMUTED -> {
-                        tg.startTone(ToneGenerator.TONE_PROP_BEEP, 90)
-                    }
-
-                    Cue.PTT_START -> {
-                        tg.startTone(ToneGenerator.TONE_SUP_PIP, 60)
-                    }
-
-                    Cue.PTT_END -> {
-                        tg.startTone(ToneGenerator.TONE_PROP_BEEP, 45)
-                    }
-                }
-            }.onFailure {
-                Log.w(TAG, "Failed to play cue $cue", it)
-            }
+        val mapped = when (cue) {
+            Cue.PEER_CONNECTED -> EarconType.PEER_JOINED
+            Cue.PEER_DISCONNECTED -> EarconType.LINK_DROPPED
+            Cue.MUTED -> EarconType.MIC_MUTED
+            Cue.UNMUTED -> EarconType.MIC_UNMUTED
+            Cue.PTT_START -> EarconType.PTT_OPEN
+            Cue.PTT_END -> EarconType.PTT_CLOSE
+        }
+        if (!earconPlayer.play(mapped)) {
+            earconPlayer.previewStandalone(mapped)
         }
     }
 
-    @Synchronized
     fun release() {
-        val t = thread
-        val h = handler
-        thread = null
-        handler = null
-        if (h != null) {
-            h.post {
-                runCatching { toneGenerator?.release() }
-                toneGenerator = null
-                t?.quitSafely()
-            }
-        } else {
-            runCatching { toneGenerator?.release() }
-            toneGenerator = null
-            t?.quitSafely()
-        }
-    }
-
-    companion object {
-        private const val TAG = "ToneCuePlayer"
-        private const val TONE_VOLUME_PERCENT = 45
+        earconPlayer.releasePreview()
     }
 }

@@ -1,10 +1,15 @@
 package com.motohertz.intercom
 
 import com.motohertz.intercom.audio.AudioEngine
+import com.motohertz.intercom.core.VoxDetector
+import com.motohertz.intercom.core.WindHighPassFilter
+import com.motohertz.intercom.domain.WindFilterLevel
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.PI
+import kotlin.math.sin
 
 class AudioEngineLimiterTest {
 
@@ -47,5 +52,35 @@ class AudioEngineLimiterTest {
         assertEquals(4000.toShort(), pcm[1])
         assertEquals(3000.toShort(), pcm[2])
         assertEquals(4000.toShort(), pcm[3])
+    }
+
+    @Test
+    fun upstreamWindFilterBeforeGainPreventsWindRumbleClipping() {
+        val hpf = WindHighPassFilter(WindFilterLevel.MEDIUM)
+        val rawWind = ShortArray(320)
+        val filteredWind = ShortArray(320)
+        var sampleIdx = 0
+
+        // Settle filter over 20 frames of intense 55 Hz helmet wind rumble (~15,000 peak)
+        repeat(20) {
+            for (i in 0 until 320) {
+                val s = (sin(2.0 * PI * 55.0 * sampleIdx++ / 16000.0) * 15_000.0).toInt().toShort()
+                rawWind[i] = s
+                filteredWind[i] = s
+            }
+            hpf.processInPlace(filteredWind, filteredWind.size)
+        }
+
+        // Apply 2.5x mic gain to both
+        AudioEngine.applyGainAndLimiter(rawWind, rawWind.size, 2.5f)
+        AudioEngine.applyGainAndLimiter(filteredWind, filteredWind.size, 2.5f)
+
+        val rawRmsDb = VoxDetector.computeRmsDb(rawWind)
+        val filteredRmsDb = VoxDetector.computeRmsDb(filteredWind)
+
+        assertTrue(
+            "Upstream Wind HPF must cut 55 Hz wind by >14 dB even after 2.5x gain (raw=$rawRmsDb, filtered=$filteredRmsDb)",
+            filteredRmsDb < rawRmsDb - 14.0f
+        )
     }
 }
