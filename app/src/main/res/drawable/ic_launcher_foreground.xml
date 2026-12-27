@@ -4,26 +4,49 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Minimal MotoHertz radio wave + mic emblem -->
+
+    <!-- All artwork centered cleanly inside the 66dp adaptive safe zone (21..87) -->
+
+    <!-- Motorcycle full-face helmet shell -->
+    <path
+        android:fillColor="#0D161F"
+        android:pathData="M29,57 C28,39 39,28 53,29 C65,30 72,39 71,52 L73,63 C72,70 63,74 49,73 L34,68 C30,66 29,62 29,57 Z"
+        android:strokeColor="#F3F6FA"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3.2" />
+
+    <!-- Emerald aerodynamic visor -->
     <path
         android:fillColor="#00E5A0"
-        android:pathData="M54,30c-5.5,0 -10,4.5 -10,10v16c0,5.5 4.5,10 10,10s10,-4.5 10,-10V40c0,-5.5 -4.5,-10 -10,-10z" />
+        android:pathData="M49,42 L70,45 L69,56 L51,55 C47,54 46,45 49,42 Z" />
+
+    <!-- Visor specular highlight -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M34,52c0,11 9,20 20,20s20,-9 20,-20"
+        android:pathData="M52,46 L65,48"
+        android:strokeColor="#E6FFF7"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.6" />
+
+    <!-- Side intercom pod on helmet -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M39,55 C39,52.8 40.8,51 43,51 C45.2,51 47,52.8 47,55 C47,57.2 45.2,59 43,59 C40.8,59 39,57.2 39,55 Z" />
+
+    <!-- Radio frequency wave 1 (Emerald) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M77,42 C81,47 81,56 77,61"
         android:strokeColor="#00E5A0"
         android:strokeLineCap="round"
-        android:strokeWidth="4.5" />
+        android:strokeWidth="3.2" />
+
+    <!-- Radio frequency wave 2 (Cyan) -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M54,72v10M44,82h20"
-        android:strokeColor="#00E5A0"
-        android:strokeLineCap="round"
-        android:strokeWidth="4.5" />
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M24,42c-4,6 -4,14 0,20M84,42c4,6 4,14 0,20"
+        android:pathData="M83,36 C89,44 89,59 83,67"
         android:strokeColor="#38BDF8"
         android:strokeLineCap="round"
-        android:strokeWidth="3.5" />
+        android:strokeWidth="3.0" />
 </vector>

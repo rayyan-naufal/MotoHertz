@@ -4,7 +4,25 @@
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
+
+    <!-- Monochrome full-face helmet silhouette with visor cutout -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M12,14c1.66,0 3,-1.34 3,-3V5c0,-1.66 -1.34,-3 -3,-3S9,3.34 9,5v6c0,1.66 1.34,3 3,3zM17,11c0,2.76 -2.24,5 -5,5s-5,-2.24 -5,-5H5c0,3.53 2.61,6.43 6,6.92V21h2v-3.08c3.39,-0.49 6,-3.39 6,-6.92h-2z" />
+        android:pathData="M3.2,13.6 C2.9,8.4 6.2,5.0 10.6,5.2 C14.4,5.4 16.8,8.1 16.5,12.2 L17.0,15.5 C16.7,17.7 13.8,18.9 9.5,18.6 L4.9,17.0 C3.6,16.5 3.3,15.2 3.2,13.6 Z M9.4,9.3 C8.5,10.0 8.6,12.7 9.8,13.1 L15.5,13.4 L15.7,10.2 L9.4,9.3 Z" />
+
+    <!-- Inner radio wave arc -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M18.3,9.0 C19.6,10.6 19.6,13.4 18.3,15.0"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.7" />
+
+    <!-- Outer radio wave arc -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M20.5,6.9 C22.5,9.5 22.5,14.5 20.5,17.1"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.7" />
 </vector>
