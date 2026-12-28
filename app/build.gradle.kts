@@ -62,8 +62,10 @@ android {
 
     applicationVariants.all {
         val vName = versionName
+        val isUnsignedRelease = buildType.name == "release" && signingConfig == null
+        val suffix = if (isUnsignedRelease) "-release-unsigned" else ""
         outputs.all {
-            (this as BaseVariantOutputImpl).outputFileName = "MotoHertz-v$vName.apk"
+            (this as BaseVariantOutputImpl).outputFileName = "MotoHertz-v$vName$suffix.apk"
         }
     }
 }

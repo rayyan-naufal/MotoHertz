@@ -193,9 +193,6 @@ fun LobbyScreen(
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-            onSetLobbyRadarActive(true)
-        }
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             onSetLobbyRadarActive(false)

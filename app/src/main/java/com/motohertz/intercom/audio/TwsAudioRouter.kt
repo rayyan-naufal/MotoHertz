@@ -15,6 +15,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.RequiresApi
+import androidx.core.content.ContextCompat
 import com.motohertz.intercom.domain.AudioRouteInfo
 import com.motohertz.intercom.domain.RouteDeviceType
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -796,7 +797,12 @@ class TwsAudioRouter(
         }
         legacyScoReceiver = receiver
         runCatching {
-            appContext.registerReceiver(receiver, IntentFilter(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED))
+            ContextCompat.registerReceiver(
+                appContext,
+                receiver,
+                IntentFilter(AudioManager.ACTION_SCO_AUDIO_STATE_UPDATED),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
         }.onFailure {
             legacyScoReceiver = null
             Log.w(TAG, "Failed to register ACTION_SCO_AUDIO_STATE_UPDATED receiver", it)

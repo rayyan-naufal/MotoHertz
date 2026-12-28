@@ -547,13 +547,7 @@ class IntercomService : Service(), IntercomController {
             perTransportConnectTimeoutsMs = ConnectionManager.SMART_CONNECT_TIMEOUTS_MS
         )
 
-        createNotificationChannel()
-        registerSystemReceivers()
-        powerGuard.startMonitoring { snapshot ->
-            handleThermalSnapshotChanged(snapshot)
-        }
-        twsRouter.startPassiveMonitoring()
-
+        val initialThermalTier = effectiveThermalTier(powerGuard.thermalState.value.tier)
         _roomState.value = RoomUiState(
             phase = SessionPhase.LOBBY,
             roomName = initialConfig.roomName,
@@ -562,10 +556,24 @@ class IntercomService : Service(), IntercomController {
             localMicMode = initialConfig.micMode,
             audioRouteInfo = twsRouter.routeInfo.value,
             recentRooms = prefs.recentRooms,
-            thermalTier = effectiveThermalTier(powerGuard.thermalState.value.tier),
+            isEcoMode = initialThermalTier == ThermalTier.ECO,
+            thermalTier = initialThermalTier,
             localTempC = powerGuard.thermalState.value.batteryTempC
         )
         publishSharedState(_roomState.value)
+
+        runCatching { createNotificationChannel() }
+            .onFailure { Log.w(TAG, "createNotificationChannel failed", it) }
+        runCatching { registerSystemReceivers() }
+            .onFailure { Log.w(TAG, "registerSystemReceivers failed", it) }
+        runCatching {
+            powerGuard.startMonitoring { snapshot ->
+                handleThermalSnapshotChanged(snapshot)
+            }
+        }.onFailure { Log.w(TAG, "powerGuard.startMonitoring failed", it) }
+        runCatching { twsRouter.startPassiveMonitoring() }
+            .onFailure { Log.w(TAG, "twsRouter.startPassiveMonitoring failed", it) }
+
         observeEngineFlows()
 
         _controllerFlow.value = this
@@ -780,7 +788,9 @@ class IntercomService : Service(), IntercomController {
     override fun setLobbyRadarActive(active: Boolean) {
         lobbyRadarRequested = active
         if (active && !roomRunning && !loopbackRunning && screenOn) {
-            nearbyDiscovery.start()
+            if (!nearbyDiscovery.isScanning.value) {
+                nearbyDiscovery.start()
+            }
         } else {
             nearbyDiscovery.stop(clearRooms = false)
         }
@@ -1925,8 +1935,10 @@ class IntercomService : Service(), IntercomController {
             )
             foregroundPromoted = true
             true
-        } catch (se: SecurityException) {
-            Log.e(TAG, "startForeground failed with SecurityException", se)
+        } catch (re: RuntimeException) {
+            // Covers SecurityException, ForegroundServiceStartNotAllowedException (API 31+),
+            // and InvalidForegroundServiceTypeException (API 34+).
+            Log.e(TAG, "startForeground failed", re)
             foregroundPromoted = false
             false
         }

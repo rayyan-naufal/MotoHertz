@@ -161,7 +161,17 @@ class NearbyRoomDiscovery(
             )
 
             if (enableUdpBeacon) {
-                startUdpBeaconDiscoveryLocked(gen, exec)
+                // Run interface enumeration & UDP socket binding off the caller's thread
+                // (prevents Main-Thread network I/O when invoked from Lobby ON_RESUME).
+                exec.execute {
+                    if (isActiveGen(gen)) {
+                        synchronized(lifecycleLock) {
+                            if (isActiveGen(gen)) {
+                                startUdpBeaconDiscoveryLocked(gen, exec)
+                            }
+                        }
+                    }
+                }
             }
             if (enableNsd && ctx != null) {
                 startNsdDiscoveryLocked(gen, ctx, exec)
@@ -241,6 +251,13 @@ class NearbyRoomDiscovery(
     }
 
     private fun joinThreadsQuietly(threads: List<Thread>) {
+        if (threads.isEmpty()) return
+        val isAndroidMainThread = runCatching {
+            val main = Looper.getMainLooper()
+            main != null && Looper.myLooper() === main
+        }.getOrDefault(false)
+        if (isAndroidMainThread) return
+
         val current = Thread.currentThread()
         for (thread in threads) {
             if (thread !== current) {

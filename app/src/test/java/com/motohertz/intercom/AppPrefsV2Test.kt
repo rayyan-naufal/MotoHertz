@@ -253,4 +253,90 @@ class AppPrefsV2Test {
         prefs.clearRecentRooms()
         assertTrue(prefs.recentRooms.isEmpty())
     }
+
+    @Test
+    fun loadConfigRecoversGracefullyFromCorruptedPreferenceTypes() {
+        val raw = object : SharedPreferences {
+            private val map = LinkedHashMap<String, Any?>().apply {
+                put("vox_threshold_db", "-34.5") // Wrong type: String instead of Int
+                put("onboarding_completed", 1) // Wrong type: Int instead of Boolean
+                put("rider_callsign", 12345) // Wrong type: Int instead of String
+                put("transport_preset", "LEGACY_REMOVED_PRESET")
+                put("mic_mode", "UNKNOWN_MODE")
+                put("direct_ip_port", "45679") // Wrong type: String instead of Int
+            }
+
+            override fun getAll(): MutableMap<String, *> = LinkedHashMap(map)
+            override fun getString(key: String?, defValue: String?): String? {
+                val v = map[key] ?: return defValue
+                return v as String // Throws ClassCastException like real Android SharedPreferencesImpl
+            }
+
+            @Suppress("UNCHECKED_CAST")
+            override fun getStringSet(key: String?, defValues: MutableSet<String>?): MutableSet<String>? {
+                val v = map[key] ?: return defValues
+                return (v as Set<String>).toMutableSet()
+            }
+
+            override fun getInt(key: String?, defValue: Int): Int {
+                val v = map[key] ?: return defValue
+                return v as Int
+            }
+
+            override fun getLong(key: String?, defValue: Long): Long {
+                val v = map[key] ?: return defValue
+                return v as Long
+            }
+
+            override fun getFloat(key: String?, defValue: Float): Float {
+                val v = map[key] ?: return defValue
+                return v as Float
+            }
+
+            override fun getBoolean(key: String?, defValue: Boolean): Boolean {
+                val v = map[key] ?: return defValue
+                return v as Boolean
+            }
+
+            override fun contains(key: String?): Boolean = map.containsKey(key)
+            override fun edit(): SharedPreferences.Editor = object : SharedPreferences.Editor {
+                private val removals = LinkedHashSet<String>()
+                override fun putString(key: String?, value: String?) = this
+                override fun putStringSet(key: String?, values: MutableSet<String>?) = this
+                override fun putInt(key: String?, value: Int) = this
+                override fun putLong(key: String?, value: Long) = this
+                override fun putFloat(key: String?, value: Float) = this
+                override fun putBoolean(key: String?, value: Boolean) = this
+                override fun remove(key: String?) = apply { if (key != null) removals.add(key) }
+                override fun clear() = this
+                override fun commit(): Boolean {
+                    apply()
+                    return true
+                }
+                override fun apply() {
+                    for (k in removals) map.remove(k)
+                }
+            }
+
+            override fun registerOnSharedPreferenceChangeListener(
+                listener: SharedPreferences.OnSharedPreferenceChangeListener?
+            ) = Unit
+
+            override fun unregisterOnSharedPreferenceChangeListener(
+                listener: SharedPreferences.OnSharedPreferenceChangeListener?
+            ) = Unit
+        }
+
+        val prefs = AppPrefs(raw)
+        val cfg = prefs.loadConfig()
+
+        assertEquals(AppPrefs.DEFAULT_RIDER_CALLSIGN, cfg.riderCallsign)
+        assertFalse(cfg.onboardingCompleted)
+        assertEquals(TransportPreset.AUTO_SMART, cfg.transportPreset)
+        assertEquals(MicMode.VOX, cfg.micMode)
+        assertEquals(AppPrefs.DEFAULT_DIRECT_IP_PORT, cfg.directIpPort)
+        assertFalse(raw.contains("vox_threshold_db"))
+        assertFalse(raw.contains("onboarding_completed"))
+        assertFalse(raw.contains("rider_callsign"))
+    }
 }

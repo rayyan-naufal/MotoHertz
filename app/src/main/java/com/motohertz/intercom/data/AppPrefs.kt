@@ -79,36 +79,62 @@ class AppPrefs(private val prefs: SharedPreferences) {
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     )
 
+    private fun safeGetString(key: String, defaultValue: String): String {
+        return try {
+            prefs.getString(key, defaultValue) ?: defaultValue
+        } catch (_: ClassCastException) {
+            runCatching { prefs.edit().remove(key).apply() }
+            defaultValue
+        }
+    }
+
+    private fun safeGetInt(key: String, defaultValue: Int): Int {
+        return try {
+            prefs.getInt(key, defaultValue)
+        } catch (_: ClassCastException) {
+            runCatching { prefs.edit().remove(key).apply() }
+            defaultValue
+        }
+    }
+
+    private fun safeGetBoolean(key: String, defaultValue: Boolean): Boolean {
+        return try {
+            prefs.getBoolean(key, defaultValue)
+        } catch (_: ClassCastException) {
+            runCatching { prefs.edit().remove(key).apply() }
+            defaultValue
+        }
+    }
+
     // -------------------------------------------------------------------------
     // Rider Profile & Onboarding
     // -------------------------------------------------------------------------
 
     var riderCallsign: String
-        get() = prefs.getString(KEY_RIDER_CALLSIGN, DEFAULT_RIDER_CALLSIGN)
-            ?.trim()
-            ?.take(MAX_CALLSIGN_LEN)
-            ?.trim()
-            ?.ifBlank { DEFAULT_RIDER_CALLSIGN }
-            ?: DEFAULT_RIDER_CALLSIGN
+        get() = safeGetString(KEY_RIDER_CALLSIGN, DEFAULT_RIDER_CALLSIGN)
+            .trim()
+            .take(MAX_CALLSIGN_LEN)
+            .trim()
+            .ifBlank { DEFAULT_RIDER_CALLSIGN }
         set(value) {
             val clean = value.trim().take(MAX_CALLSIGN_LEN).trim().ifBlank { DEFAULT_RIDER_CALLSIGN }
             prefs.edit().putString(KEY_RIDER_CALLSIGN, clean).apply()
         }
 
     var avatarId: Int
-        get() = RiderAvatars.clampId(prefs.getInt(KEY_AVATAR_ID, RiderAvatars.DEFAULT_ID))
+        get() = RiderAvatars.clampId(safeGetInt(KEY_AVATAR_ID, RiderAvatars.DEFAULT_ID))
         set(value) = prefs.edit().putInt(KEY_AVATAR_ID, RiderAvatars.clampId(value)).apply()
 
     var roomName: String
-        get() = prefs.getString(KEY_ROOM_NAME, "")?.trim()?.take(MAX_ROOM_NAME_LEN)?.trim().orEmpty()
+        get() = safeGetString(KEY_ROOM_NAME, "").trim().take(MAX_ROOM_NAME_LEN).trim()
         set(value) = prefs.edit().putString(KEY_ROOM_NAME, value.trim().take(MAX_ROOM_NAME_LEN).trim()).apply()
 
     var onboardingCompleted: Boolean
-        get() = prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
+        get() = safeGetBoolean(KEY_ONBOARDING_COMPLETED, false)
         set(value) = prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETED, value).apply()
 
     var recentRooms: List<RecentRoom>
-        get() = RecentRoomCodec.decodeList(prefs.getString(KEY_RECENT_ROOMS, "").orEmpty())
+        get() = RecentRoomCodec.decodeList(safeGetString(KEY_RECENT_ROOMS, ""))
         set(value) = prefs.edit().putString(KEY_RECENT_ROOMS, RecentRoomCodec.encodeList(value)).apply()
 
     fun recordRecentRoom(room: RecentRoom): List<RecentRoom> {
@@ -127,47 +153,46 @@ class AppPrefs(private val prefs: SharedPreferences) {
 
     var role: TransportRole
         get() = runCatching {
-            TransportRole.valueOf(prefs.getString(KEY_ROLE, TransportRole.HOST.name) ?: TransportRole.HOST.name)
+            TransportRole.valueOf(safeGetString(KEY_ROLE, TransportRole.HOST.name))
         }.getOrDefault(TransportRole.HOST)
         set(value) = prefs.edit().putString(KEY_ROLE, value.name).apply()
 
     var roomPin: String
         get() = PacketProtocol.normalizePin(
-            prefs.getString(KEY_ROOM_PIN, PacketProtocol.DEFAULT_PIN) ?: PacketProtocol.DEFAULT_PIN
+            safeGetString(KEY_ROOM_PIN, PacketProtocol.DEFAULT_PIN)
         )
         set(value) = prefs.edit().putString(KEY_ROOM_PIN, PacketProtocol.normalizePin(value)).apply()
 
     var transportPreset: TransportPreset
         get() = runCatching {
             TransportPreset.valueOf(
-                prefs.getString(KEY_TRANSPORT_PRESET, TransportPreset.AUTO_SMART.name)
-                    ?: TransportPreset.AUTO_SMART.name
+                safeGetString(KEY_TRANSPORT_PRESET, TransportPreset.AUTO_SMART.name)
             )
         }.getOrDefault(TransportPreset.AUTO_SMART)
         set(value) = prefs.edit().putString(KEY_TRANSPORT_PRESET, value.name).apply()
 
     var wifiDirectEnabled: Boolean
-        get() = prefs.getBoolean(KEY_WIFI_DIRECT_ENABLED, true)
+        get() = safeGetBoolean(KEY_WIFI_DIRECT_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_WIFI_DIRECT_ENABLED, value).apply()
 
     var lanUdpEnabled: Boolean
-        get() = prefs.getBoolean(KEY_LAN_UDP_ENABLED, true)
+        get() = safeGetBoolean(KEY_LAN_UDP_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_LAN_UDP_ENABLED, value).apply()
 
     var bluetoothEnabled: Boolean
-        get() = prefs.getBoolean(KEY_BLUETOOTH_ENABLED, true)
+        get() = safeGetBoolean(KEY_BLUETOOTH_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_BLUETOOTH_ENABLED, value).apply()
 
     var internetRelayEnabled: Boolean
-        get() = prefs.getBoolean(KEY_INTERNET_RELAY_ENABLED, false)
+        get() = safeGetBoolean(KEY_INTERNET_RELAY_ENABLED, false)
         set(value) = prefs.edit().putBoolean(KEY_INTERNET_RELAY_ENABLED, value).apply()
 
     var internetRelayUrl: String
-        get() = prefs.getString(KEY_INTERNET_RELAY_URL, "")?.trim().orEmpty()
+        get() = safeGetString(KEY_INTERNET_RELAY_URL, "").trim()
         set(value) = prefs.edit().putString(KEY_INTERNET_RELAY_URL, value.trim()).apply()
 
     var internetRoomCode: String
-        get() = prefs.getString(KEY_INTERNET_ROOM_CODE, "")?.trim()?.uppercase().orEmpty()
+        get() = safeGetString(KEY_INTERNET_ROOM_CODE, "").trim().uppercase()
         set(value) {
             val clean = value.trim().uppercase().filter { it.isLetterOrDigit() }.take(10)
             prefs.edit().putString(KEY_INTERNET_ROOM_CODE, clean).apply()
@@ -198,25 +223,24 @@ class AppPrefs(private val prefs: SharedPreferences) {
 
     var micMode: MicMode
         get() = runCatching {
-            MicMode.valueOf(prefs.getString(KEY_MIC_MODE, MicMode.VOX.name) ?: MicMode.VOX.name)
+            MicMode.valueOf(safeGetString(KEY_MIC_MODE, MicMode.VOX.name))
         }.getOrDefault(MicMode.VOX)
         set(value) = prefs.edit().putString(KEY_MIC_MODE, value.name).apply()
 
     var windFilterLevel: WindFilterLevel
         get() = runCatching {
             WindFilterLevel.valueOf(
-                prefs.getString(KEY_WIND_FILTER_LEVEL, WindFilterLevel.MEDIUM.name)
-                    ?: WindFilterLevel.MEDIUM.name
+                safeGetString(KEY_WIND_FILTER_LEVEL, WindFilterLevel.MEDIUM.name)
             )
         }.getOrDefault(WindFilterLevel.MEDIUM)
         set(value) = prefs.edit().putString(KEY_WIND_FILTER_LEVEL, value.name).apply()
 
     var adaptiveWindFloor: Boolean
-        get() = prefs.getBoolean(KEY_ADAPTIVE_WIND_FLOOR, true)
+        get() = safeGetBoolean(KEY_ADAPTIVE_WIND_FLOOR, true)
         set(value) = prefs.edit().putBoolean(KEY_ADAPTIVE_WIND_FLOOR, value).apply()
 
     var voxAdaptiveMarginDb: Int
-        get() = prefs.getInt(KEY_VOX_ADAPTIVE_MARGIN_DB, DEFAULT_VOX_ADAPTIVE_MARGIN_DB)
+        get() = safeGetInt(KEY_VOX_ADAPTIVE_MARGIN_DB, DEFAULT_VOX_ADAPTIVE_MARGIN_DB)
             .coerceIn(MIN_VOX_ADAPTIVE_MARGIN_DB, MAX_VOX_ADAPTIVE_MARGIN_DB)
         set(value) = prefs.edit().putInt(
             KEY_VOX_ADAPTIVE_MARGIN_DB,
@@ -224,7 +248,7 @@ class AppPrefs(private val prefs: SharedPreferences) {
         ).apply()
 
     var voxThresholdDb: Int
-        get() = prefs.getInt(KEY_VOX_THRESHOLD_DB, VoxDetector.DEFAULT_THRESHOLD_DB.toInt())
+        get() = safeGetInt(KEY_VOX_THRESHOLD_DB, VoxDetector.DEFAULT_THRESHOLD_DB.toInt())
             .coerceIn(VoxDetector.MIN_THRESHOLD_DB.toInt(), VoxDetector.MAX_THRESHOLD_DB.toInt())
         set(value) = prefs.edit().putInt(
             KEY_VOX_THRESHOLD_DB,
@@ -232,7 +256,7 @@ class AppPrefs(private val prefs: SharedPreferences) {
         ).apply()
 
     var voxHangoverMs: Int
-        get() = prefs.getInt(KEY_VOX_HANGOVER_MS, DEFAULT_VOX_HANGOVER_MS)
+        get() = safeGetInt(KEY_VOX_HANGOVER_MS, DEFAULT_VOX_HANGOVER_MS)
             .coerceIn(MIN_VOX_HANGOVER_MS, MAX_VOX_HANGOVER_MS)
         set(value) = prefs.edit().putInt(
             KEY_VOX_HANGOVER_MS,
@@ -240,7 +264,7 @@ class AppPrefs(private val prefs: SharedPreferences) {
         ).apply()
 
     var micGainPercent: Int
-        get() = prefs.getInt(KEY_MIC_GAIN_PERCENT, DEFAULT_MIC_GAIN_PERCENT)
+        get() = safeGetInt(KEY_MIC_GAIN_PERCENT, DEFAULT_MIC_GAIN_PERCENT)
             .coerceIn(MIN_MIC_GAIN_PERCENT, MAX_MIC_GAIN_PERCENT)
         set(value) = prefs.edit().putInt(
             KEY_MIC_GAIN_PERCENT,
@@ -248,21 +272,20 @@ class AppPrefs(private val prefs: SharedPreferences) {
         ).apply()
 
     var keepVoiceChannelOpen: Boolean
-        get() = prefs.getBoolean(KEY_KEEP_VOICE_CHANNEL_OPEN, true)
+        get() = safeGetBoolean(KEY_KEEP_VOICE_CHANNEL_OPEN, true)
         set(value) = prefs.edit().putBoolean(KEY_KEEP_VOICE_CHANNEL_OPEN, value).apply()
 
     var audioOutputMode: AudioOutputMode
         get() = runCatching {
             AudioOutputMode.valueOf(
-                prefs.getString(KEY_AUDIO_OUTPUT_MODE, AudioOutputMode.AUTO.name)
-                    ?: AudioOutputMode.AUTO.name
+                safeGetString(KEY_AUDIO_OUTPUT_MODE, AudioOutputMode.AUTO.name)
             )
         }.getOrDefault(AudioOutputMode.AUTO)
         set(value) = prefs.edit().putString(KEY_AUDIO_OUTPUT_MODE, value.name).apply()
 
     /** Soft synthesized earcons enabled. */
     var soundCuesEnabled: Boolean
-        get() = prefs.getBoolean(KEY_SOUND_CUES_ENABLED, true)
+        get() = safeGetBoolean(KEY_SOUND_CUES_ENABLED, true)
         set(value) = prefs.edit().putBoolean(KEY_SOUND_CUES_ENABLED, value).apply()
 
     var softEarconsEnabled: Boolean
@@ -272,40 +295,39 @@ class AppPrefs(private val prefs: SharedPreferences) {
         }
 
     var hapticFeedbackEnabled: Boolean
-        get() = prefs.getBoolean(KEY_HAPTIC_FEEDBACK, true)
+        get() = safeGetBoolean(KEY_HAPTIC_FEEDBACK, true)
         set(value) = prefs.edit().putBoolean(KEY_HAPTIC_FEEDBACK, value).apply()
 
     var volumeKeyControlEnabled: Boolean
-        get() = prefs.getBoolean(KEY_VOLUME_KEY_CONTROL, true)
+        get() = safeGetBoolean(KEY_VOLUME_KEY_CONTROL, true)
         set(value) = prefs.edit().putBoolean(KEY_VOLUME_KEY_CONTROL, value).apply()
 
     var mapsDuckingEnabled: Boolean
-        get() = prefs.getBoolean(KEY_MAPS_DUCKING, true)
+        get() = safeGetBoolean(KEY_MAPS_DUCKING, true)
         set(value) = prefs.edit().putBoolean(KEY_MAPS_DUCKING, value).apply()
 
     var thermalEcoAutoEnabled: Boolean
-        get() = prefs.getBoolean(KEY_THERMAL_ECO_AUTO, true)
+        get() = safeGetBoolean(KEY_THERMAL_ECO_AUTO, true)
         set(value) = prefs.edit().putBoolean(KEY_THERMAL_ECO_AUTO, value).apply()
 
     var preferredRidingMode: RidingMode
         get() = runCatching {
             RidingMode.valueOf(
-                prefs.getString(KEY_PREFERRED_RIDING_MODE, RidingMode.POCKET_LOCK.name)
-                    ?: RidingMode.POCKET_LOCK.name
+                safeGetString(KEY_PREFERRED_RIDING_MODE, RidingMode.POCKET_LOCK.name)
             )
         }.getOrDefault(RidingMode.POCKET_LOCK)
         set(value) = prefs.edit().putString(KEY_PREFERRED_RIDING_MODE, value.name).apply()
 
     var hwNoiseSuppressor: Boolean
-        get() = prefs.getBoolean(KEY_HW_NS, true)
+        get() = safeGetBoolean(KEY_HW_NS, true)
         set(value) = prefs.edit().putBoolean(KEY_HW_NS, value).apply()
 
     var hwEchoCanceler: Boolean
-        get() = prefs.getBoolean(KEY_HW_AEC, true)
+        get() = safeGetBoolean(KEY_HW_AEC, true)
         set(value) = prefs.edit().putBoolean(KEY_HW_AEC, value).apply()
 
     var hwAutoGain: Boolean
-        get() = prefs.getBoolean(KEY_HW_AGC, true)
+        get() = safeGetBoolean(KEY_HW_AGC, true)
         set(value) = prefs.edit().putBoolean(KEY_HW_AGC, value).apply()
 
     // -------------------------------------------------------------------------
@@ -313,19 +335,19 @@ class AppPrefs(private val prefs: SharedPreferences) {
     // -------------------------------------------------------------------------
 
     var btPeerAddress: String
-        get() = prefs.getString(KEY_BT_PEER_ADDRESS, "") ?: ""
+        get() = safeGetString(KEY_BT_PEER_ADDRESS, "")
         set(value) = prefs.edit().putString(KEY_BT_PEER_ADDRESS, value.trim()).apply()
 
     var btPeerName: String
-        get() = prefs.getString(KEY_BT_PEER_NAME, "") ?: ""
+        get() = safeGetString(KEY_BT_PEER_NAME, "")
         set(value) = prefs.edit().putString(KEY_BT_PEER_NAME, value.trim()).apply()
 
     var directIpHost: String
-        get() = prefs.getString(KEY_DIRECT_IP_HOST, "") ?: ""
+        get() = safeGetString(KEY_DIRECT_IP_HOST, "")
         set(value) = prefs.edit().putString(KEY_DIRECT_IP_HOST, value.trim()).apply()
 
     var directIpPort: Int
-        get() = prefs.getInt(KEY_DIRECT_IP_PORT, DEFAULT_DIRECT_IP_PORT).coerceIn(1024, 65535)
+        get() = safeGetInt(KEY_DIRECT_IP_PORT, DEFAULT_DIRECT_IP_PORT).coerceIn(1024, 65535)
         set(value) = prefs.edit().putInt(KEY_DIRECT_IP_PORT, value.coerceIn(1024, 65535)).apply()
 
     fun loadConfig(): IntercomConfig = IntercomConfig(

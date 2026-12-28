@@ -379,8 +379,12 @@ class WifiDirectTransport private constructor(
             addAction(WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION)
             addAction(WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION)
         }
-        ContextCompat.registerReceiver(ctx, p2pReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
-        receiverRegistered = true
+        runCatching {
+            ContextCompat.registerReceiver(ctx, p2pReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            receiverRegistered = true
+        }.onFailure {
+            safeLogW(TAG, "Failed to register Wi-Fi Direct broadcast receiver", it)
+        }
 
         if (role == TransportRole.HOST) {
             prepareHostCredentials()

@@ -15,11 +15,24 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -30,6 +43,10 @@ import com.motohertz.intercom.service.IntercomService
 import com.motohertz.intercom.ui.navigation.MotoHertzApp
 import com.motohertz.intercom.ui.navigation.SnackbarNotice
 import com.motohertz.intercom.ui.theme.MotoColors
+import com.motohertz.intercom.ui.theme.MotoHertzTheme
+import com.motohertz.intercom.ui.theme.MotoShapes
+import com.motohertz.intercom.ui.theme.MotoTypography
+import kotlinx.coroutines.delay
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -62,7 +79,25 @@ class MainActivity : ComponentActivity() {
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
+            serviceBound = false
             boundControllerState.value = null
+            if (!isFinishing && !isDestroyed) {
+                bindIntercomService()
+            }
+        }
+
+        override fun onBindingDied(name: ComponentName?) {
+            boundControllerState.value = null
+            if (!isFinishing && !isDestroyed) {
+                rebindIntercomService()
+            }
+        }
+
+        override fun onNullBinding(name: ComponentName?) {
+            boundControllerState.value = null
+            if (!isFinishing && !isDestroyed) {
+                rebindIntercomService()
+            }
         }
     }
 
@@ -134,13 +169,54 @@ class MainActivity : ComponentActivity() {
                     onConsumeSnackbarNotice = { snackbarNoticeState.value = null }
                 )
             } else {
-                // Pure #000000 OLED splash fallback during the brief millisecond before service bind
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MotoColors.Canvas)
-                )
+                // Pure #000000 OLED splash fallback during the brief millisecond before service bind,
+                // escalating to a retry prompt if binding is delayed or blocked.
+                var showRetry by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) {
+                    delay(1500L)
+                    showRetry = true
+                }
+                MotoHertzTheme {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MotoColors.Canvas),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (showRetry) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                                modifier = Modifier.padding(24.dp)
+                            ) {
+                                Text(
+                                    text = "Connecting to MotoHertz service…",
+                                    style = MotoTypography.bodyMedium,
+                                    color = MotoColors.TextSecondary
+                                )
+                                Spacer(modifier = Modifier.height(14.dp))
+                                Button(
+                                    onClick = { rebindIntercomService() },
+                                    shape = MotoShapes.medium,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MotoColors.Emerald,
+                                        contentColor = MotoColors.EmeraldOnPrimary
+                                    )
+                                ) {
+                                    Text(text = "Retry", style = MotoTypography.labelLarge)
+                                }
+                            }
+                        }
+                    }
+                }
             }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (!serviceBound) {
+            bindIntercomService()
         }
     }
 
@@ -219,10 +295,19 @@ class MainActivity : ComponentActivity() {
         }.getOrDefault(false)
     }
 
+    private fun rebindIntercomService() {
+        if (serviceBound) {
+            runCatching { unbindService(serviceConnection) }
+            serviceBound = false
+        }
+        bindIntercomService()
+    }
+
     private fun requestCorePermissions() {
         val missing = PermissionHelper.missingPermissions(this)
         if (missing.isNotEmpty()) {
-            corePermissionsLauncher.launch(missing)
+            runCatching { corePermissionsLauncher.launch(missing) }
+                .onFailure { postSnackbar(getString(R.string.toast_permissions_required)) }
         } else {
             postSnackbar("All core riding permissions are already granted.")
         }
@@ -232,7 +317,8 @@ class MainActivity : ComponentActivity() {
         if (PermissionHelper.hasCamera(this)) {
             launchQrScanner()
         } else {
-            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+            runCatching { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) }
+                .onFailure { postSnackbar(getString(R.string.toast_camera_perm_needed)) }
         }
     }
 
@@ -244,7 +330,8 @@ class MainActivity : ComponentActivity() {
             setOrientationLocked(true)
             setBarcodeImageEnabled(false)
         }
-        qrScanLauncher.launch(options)
+        runCatching { qrScanLauncher.launch(options) }
+            .onFailure { postSnackbar("Unable to open QR scanner on this device.") }
     }
 
     private fun handleScannedQr(raw: String) {
