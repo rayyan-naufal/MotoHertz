@@ -209,7 +209,8 @@ fun ActiveRoomScreen(
     onSelectRidingMode: (RidingMode) -> Unit,
     onQuickFix: (QuickFixAction) -> Unit,
     onLeaveRoom: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onRetryConnection: () -> Unit = {}
 ) {
     var showHostLeaveConfirm by rememberSaveable { mutableStateOf(false) }
     var showRideModePicker by rememberSaveable { mutableStateOf(false) }
@@ -312,7 +313,8 @@ fun ActiveRoomScreen(
                     SoloWaitingRoster(
                         selfParticipant = sortedParticipants.firstOrNull(),
                         roomState = roomState,
-                        onOpenQrInvite = onOpenQrInvite
+                        onOpenQrInvite = onOpenQrInvite,
+                        onRetryConnection = onRetryConnection
                     )
                 }
 
@@ -434,22 +436,24 @@ private fun ActiveRoomTopBar(
                 }
             }
 
-            // Invite QR Icon Button
-            Surface(
-                onClick = onOpenQrInvite,
-                modifier = Modifier.size(40.dp),
-                shape = CircleShape,
-                color = MotoColors.SurfaceCard,
-                border = BorderStroke(1.dp, MotoColors.StrokeSubtle),
-                tonalElevation = 0.dp
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Rounded.QrCode2,
-                        contentDescription = "Show QR Invite",
-                        tint = MotoColors.Cyan,
-                        modifier = Modifier.size(20.dp)
-                    )
+            // Invite QR Icon Button (Host only)
+            if (roomState.isHost) {
+                Surface(
+                    onClick = onOpenQrInvite,
+                    modifier = Modifier.size(40.dp),
+                    shape = CircleShape,
+                    color = MotoColors.SurfaceCard,
+                    border = BorderStroke(1.dp, MotoColors.StrokeSubtle),
+                    tonalElevation = 0.dp
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.QrCode2,
+                            contentDescription = "Show QR Invite",
+                            tint = MotoColors.Cyan,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
 
@@ -608,7 +612,8 @@ private fun NudgeAlertBanner(
 private fun SoloWaitingRoster(
     selfParticipant: Participant?,
     roomState: RoomUiState,
-    onOpenQrInvite: () -> Unit
+    onOpenQrInvite: () -> Unit,
+    onRetryConnection: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // Compact Self Strip
@@ -657,55 +662,105 @@ private fun SoloWaitingRoster(
             }
         }
 
-        // Prominent Waiting for Partner Card (0 fps static, zero spinner!)
-        MotoCard(
-            modifier = Modifier.fillMaxWidth(),
-            accentBorderColor = MotoColors.Emerald.copy(alpha = 0.35f)
-        ) {
-            Column(
+        if (roomState.isHost) {
+            // Prominent Waiting for Partner Card (0 fps static, zero spinner!)
+            MotoCard(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                accentBorderColor = MotoColors.Emerald.copy(alpha = 0.35f)
             ) {
-                Text(
-                    text = "ROOM PIN",
-                    style = MotoTextStyles.SectionOverline,
-                    color = MotoColors.TextDim
-                )
-                Text(
-                    text = ActiveRoomHelpers.formatPinSpaced(roomState.roomPin),
-                    style = MotoTextStyles.PinDisplay,
-                    color = MotoColors.Emerald
-                )
-                Text(
-                    text = "Waiting for riders to join...",
-                    style = MotoTypography.titleSmall,
-                    color = MotoColors.TextPrimary
-                )
-                Text(
-                    text = "Visible on Nearby Radar · ${roomState.activeTransport?.label ?: "LAN & Wi-Fi Direct"}",
-                    style = MotoTextStyles.MicroCaption,
-                    color = MotoColors.TextSecondary,
-                    textAlign = TextAlign.Center
-                )
-                Button(
-                    onClick = onOpenQrInvite,
-                    shape = MotoShapes.medium,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MotoColors.Emerald,
-                        contentColor = MotoColors.EmeraldOnPrimary
-                    )
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.QrCode2,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
+                    Text(
+                        text = "ROOM PIN",
+                        style = MotoTextStyles.SectionOverline,
+                        color = MotoColors.TextDim
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(text = "Show QR Invite", style = MotoTypography.labelLarge)
+                    Text(
+                        text = ActiveRoomHelpers.formatPinSpaced(roomState.roomPin),
+                        style = MotoTextStyles.PinDisplay,
+                        color = MotoColors.Emerald
+                    )
+                    Text(
+                        text = "Waiting for riders to join...",
+                        style = MotoTypography.titleSmall,
+                        color = MotoColors.TextPrimary
+                    )
+                    Text(
+                        text = "Visible on Nearby Radar · ${roomState.activeTransport?.label ?: "LAN & Wi-Fi Direct"}",
+                        style = MotoTextStyles.MicroCaption,
+                        color = MotoColors.TextSecondary,
+                        textAlign = TextAlign.Center
+                    )
+                    Button(
+                        onClick = onOpenQrInvite,
+                        shape = MotoShapes.medium,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MotoColors.Emerald,
+                            contentColor = MotoColors.EmeraldOnPrimary
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.QrCode2,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(text = "Show QR Invite", style = MotoTypography.labelLarge)
+                    }
+                }
+            }
+        } else {
+            // Client still waiting for Host JOIN_ACK handshake
+            MotoCard(
+                modifier = Modifier.fillMaxWidth(),
+                accentBorderColor = MotoColors.Cyan.copy(alpha = 0.45f)
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "JOINING ROOM",
+                        style = MotoTextStyles.SectionOverline,
+                        color = MotoColors.TextDim
+                    )
+                    Text(
+                        text = ActiveRoomHelpers.formatPinSpaced(roomState.roomPin),
+                        style = MotoTextStyles.PinDisplay,
+                        color = MotoColors.Cyan
+                    )
+                    Text(
+                        text = "Connecting to Host...",
+                        style = MotoTypography.titleSmall,
+                        color = MotoColors.TextPrimary
+                    )
+                    Text(
+                        text = "${roomState.activeTransport?.label ?: "Searching"} · ${roomState.statusDetail}",
+                        style = MotoTextStyles.MicroCaption,
+                        color = MotoColors.TextSecondary,
+                        textAlign = TextAlign.Center
+                    )
+                    OutlinedButton(
+                        onClick = onRetryConnection,
+                        shape = MotoShapes.medium,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp),
+                        border = BorderStroke(1.dp, MotoColors.Cyan.copy(alpha = 0.6f))
+                    ) {
+                        Text(
+                            text = "Retry Connection",
+                            style = MotoTypography.labelLarge,
+                            color = MotoColors.Cyan
+                        )
+                    }
                 }
             }
         }

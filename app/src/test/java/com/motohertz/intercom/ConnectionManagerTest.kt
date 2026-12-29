@@ -840,4 +840,68 @@ class ConnectionManagerTest {
         assertTrue("Valid JOIN_ACK via raw frame must immediately verify Client", clientMgr.isPeerConnected)
         assertTrue(clientRoom.isJoined.value)
     }
+
+    @Test
+    fun v2HostListeningInSearchingDoesNotFailOverWhileWaitingForLateJoiningClient() {
+        var now = 1_000L
+        val hostLan = FakeTransport(TransportId.LAN_UDP, startIntoState = TransportState.SEARCHING)
+        val hostWifi = FakeTransport(TransportId.WIFI_DIRECT, startIntoState = TransportState.SEARCHING)
+        val hostBt = FakeTransport(TransportId.BLUETOOTH_RFCOMM, startIntoState = TransportState.SEARCHING)
+        val hostRec = RecordingListener()
+        val hostRoom = RoomSessionManager(clock = { now })
+
+        val hostMgr = ConnectionManager(
+            transports = mapOf(
+                TransportId.LAN_UDP to hostLan,
+                TransportId.WIFI_DIRECT to hostWifi,
+                TransportId.BLUETOOTH_RFCOMM to hostBt
+            ),
+            listener = hostRec,
+            clock = { now },
+            roomSessionManager = hostRoom,
+            perTransportConnectTimeoutsMs = ConnectionManager.SMART_CONNECT_TIMEOUTS_MS,
+            autoTick = false
+        )
+
+        hostRoom.startSession(role = TransportRole.HOST, pin = "4829", callsign = "HostPhone1")
+        hostMgr.start(TransportRole.HOST, "4829", TransportPreset.AUTO_SMART)
+        assertEquals(TransportId.LAN_UDP, hostMgr.activeTransportId)
+        assertEquals(1, hostLan.startCount)
+
+        // Simulate waiting 60 seconds with no client yet (far past 5s LAN timeout)
+        repeat(120) {
+            now += 500L
+            hostMgr.tick()
+        }
+
+        // Host must STILL be stably listening on LAN_UDP (never torn down or cycled away!)
+        assertEquals(TransportId.LAN_UDP, hostMgr.activeTransportId)
+        assertEquals(0, hostLan.stopCount)
+        assertEquals(0, hostWifi.startCount)
+        assertEquals(0, hostBt.startCount)
+
+        // Late-joining Client arrives after 60s -> Host admits rider cleanly!
+        val clientHello = PacketProtocol.Packet(
+            type = PacketProtocol.TYPE_HELLO,
+            flags = PacketProtocol.FLAG_URGENT,
+            senderId = 0,
+            payload = PacketProtocol.buildHelloPayload(
+                PacketProtocol.HelloPayload(
+                    sessionTag = PacketProtocol.pinToSessionTag("4829"),
+                    clientNonce = 555,
+                    callsign = "ClientPhone2"
+                )
+            )
+        )
+        hostLan.emitRawFrame(clientHello, "192.168.43.42:54321")
+        assertTrue(hostMgr.isPeerConnected)
+        assertEquals(2, hostRoom.participants.value.size)
+
+        // If LAN actually fails with ERROR, Host still fails over immediately to Wi-Fi Direct
+        hostLan.setState(TransportState.ERROR, "Wi-Fi turned off")
+        now += 500L
+        hostMgr.tick()
+        assertEquals(TransportId.WIFI_DIRECT, hostMgr.activeTransportId)
+        assertEquals(1, hostWifi.startCount)
+    }
 }

@@ -236,7 +236,8 @@ fun MotoHertzApp(
                         onLeaveRoom = {
                             activeSheet = ActiveSheet.NONE
                             controller.leaveRoom()
-                        }
+                        },
+                        onRetryConnection = controller::retryConnection
                     )
 
                     if (roomState.ridingMode != RidingMode.NONE) {

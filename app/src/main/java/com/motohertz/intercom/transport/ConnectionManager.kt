@@ -595,6 +595,14 @@ class ConnectionManager(
             val connectTimeout = connectTimeoutFor(activeId)
             val isUnconfigured = activeTransport.state == TransportState.UNCONFIGURED
             val isFatalError = activeTransport.state == TransportState.ERROR
+            // A v2 Host actively listening (SEARCHING or CONNECTED) must stay stably on its
+            // transport waiting for riders to join/rejoin — never tear down its listening socket,
+            // P2P group, or RFCOMM server just because no rider joined within connectTimeout!
+            val isHealthyListeningHost =
+                role == TransportRole.HOST &&
+                    roomSession != null &&
+                    (activeTransport.state == TransportState.SEARCHING ||
+                        activeTransport.state == TransportState.CONNECTED)
 
             if (activePeerVerified) {
                 if (now - activeLastPeerRxMs >= failoverTimeoutMs) {
@@ -602,7 +610,7 @@ class ConnectionManager(
                     activeVerifiedSinceMs = Long.MIN_VALUE
                     lastRttMs = null
                     listener.onPeerStatusChanged(false, null, lastPeerTempC)
-                    if (orderedIds.size > 1) {
+                    if (orderedIds.size > 1 && !isHealthyListeningHost) {
                         handleFailoverOrCircularRecoveryLocked(
                             now = now,
                             reason = "Peer timeout on ${activeId.label}",
@@ -646,7 +654,7 @@ class ConnectionManager(
                         )
                     }
                     return@synchronized
-                } else if (orderedIds.size > 1 && timedOutWithoutPeer) {
+                } else if (orderedIds.size > 1 && timedOutWithoutPeer && !isHealthyListeningHost) {
                     handleFailoverOrCircularRecoveryLocked(
                         now = now,
                         reason = "${activeId.label} timeout",
@@ -659,7 +667,8 @@ class ConnectionManager(
             }
 
             // 3. Anti-flap make-before-break upgrade probe back to higher-priority transport
-            if (activeIndex > 0) {
+            val allowUpgradeProbing = role == TransportRole.CLIENT || activePeerVerified || roomSession == null
+            if (activeIndex > 0 && allowUpgradeProbing) {
                 val tempC = batteryTempProvider()
                 val isThermallyPaused =
                     thermalTierProvider() == ThermalTier.ECO ||
@@ -1125,7 +1134,13 @@ class ConnectionManager(
     ) {
         val probeToStop = probeIndex?.let { idx -> transports[orderedIds[idx]] }
         probeIndex = null
-        val oldToStop = orderedIds.getOrNull(activeIndex)?.let { transports[it] }
+        val oldId = orderedIds.getOrNull(activeIndex)
+        val oldToStop = oldId?.let { transports[it] }
+        val qrUpdated = if (oldId != null && qrInfoMap.remove(oldId) != null) {
+            LinkedHashMap(qrInfoMap)
+        } else {
+            null
+        }
 
         activePeerVerified = false
         activeVerifiedSinceMs = Long.MIN_VALUE
@@ -1142,6 +1157,7 @@ class ConnectionManager(
         listener.onPeerStatusChanged(false, null, null)
 
         actions.add {
+            qrUpdated?.let { _qrConnectionInfo.value = it }
             probeToStop?.let { runCatching { it.stop() } }
             oldToStop?.let { runCatching { it.stop() } }
         }
@@ -1160,6 +1176,11 @@ class ConnectionManager(
 
         val oldId = orderedIds.getOrNull(activeIndex)
         val oldToStop = oldId?.let { transports[it] }
+        val qrUpdated = if (oldId != null && qrInfoMap.remove(oldId) != null) {
+            LinkedHashMap(qrInfoMap)
+        } else {
+            null
+        }
 
         activeIndex = targetIndex
         if (isFailover) {
@@ -1176,6 +1197,7 @@ class ConnectionManager(
         listener.onPeerStatusChanged(false, null, null)
 
         actions.add {
+            qrUpdated?.let { _qrConnectionInfo.value = it }
             probeToStop?.let { runCatching { it.stop() } }
             if (oldToStop != null && oldToStop !== nextTransport) {
                 runCatching { oldToStop.stop() }
@@ -1543,7 +1565,7 @@ class ConnectionManager(
 
         /** Recommended production per-transport connect timeouts for Auto Smart presets. */
         val SMART_CONNECT_TIMEOUTS_MS: Map<TransportId, Long> = mapOf(
-            TransportId.LAN_UDP to 2_500L,
+            TransportId.LAN_UDP to 5_000L,
             TransportId.WIFI_DIRECT to 8_000L,
             TransportId.BLUETOOTH_RFCOMM to 10_000L,
             TransportId.INTERNET_RELAY to 6_000L

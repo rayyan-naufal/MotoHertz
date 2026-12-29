@@ -1614,7 +1614,7 @@ class RoomSessionManager(
         const val DEFAULT_ROSTER_RECONCILE_INTERVAL_MS: Long = 5_000L
         const val DEFAULT_NUDGE_COOLDOWN_MS: Long = 3_000L
         const val DEFAULT_NUDGE_BANNER_DURATION_MS: Long = 4_000L
-        const val DEFAULT_HELLO_RETRY_INTERVAL_MS: Long = 1_500L
+        const val DEFAULT_HELLO_RETRY_INTERVAL_MS: Long = 750L
         const val NUDGE_DEDUPE_WINDOW_MS: Long = 5_000L
         const val TALKING_HOLD_TIMEOUT_MS: Long = 600L
 

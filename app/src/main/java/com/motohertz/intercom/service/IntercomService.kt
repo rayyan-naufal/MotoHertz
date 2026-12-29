@@ -469,11 +469,12 @@ class IntercomService : Service(), IntercomController {
                     if (roomRunning && id != null) {
                         roomSessionManager.updateLocalState(activeTransport = id)
                     }
+                    val clientJoined = roomSessionManager.isJoined.value
                     updateRoomState(refreshNotification = true) {
                         val nextPhase = when {
                             !roomRunning && loopbackRunning -> SessionPhase.LOOPBACK_TEST
                             !roomRunning -> SessionPhase.LOBBY
-                            state == TransportState.CONNECTED || isHost -> SessionPhase.ACTIVE
+                            isHost || clientJoined -> SessionPhase.ACTIVE
                             else -> SessionPhase.CONNECTING
                         }
                         copy(
@@ -508,11 +509,12 @@ class IntercomService : Service(), IntercomController {
                             haptics.onLinkDropped()
                         }
                     }
+                    val clientJoined = roomSessionManager.isJoined.value
                     updateRoomState(refreshNotification = true) {
                         val nextPhase = when {
                             !roomRunning && loopbackRunning -> SessionPhase.LOOPBACK_TEST
                             !roomRunning -> SessionPhase.LOBBY
-                            peerConnected || isHost -> SessionPhase.ACTIVE
+                            isHost || clientJoined -> SessionPhase.ACTIVE
                             else -> SessionPhase.CONNECTING
                         }
                         copy(

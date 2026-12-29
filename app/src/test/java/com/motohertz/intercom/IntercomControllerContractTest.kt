@@ -234,6 +234,12 @@ class IntercomControllerContractTest {
             )
         )
         assertEquals(
+            TransportHealth.RECONNECTING,
+            IntercomControllerHelpers.computeTransportHealth(
+                SessionPhase.CONNECTING, TransportState.CONNECTED, 0, false, null
+            )
+        )
+        assertEquals(
             TransportHealth.ERROR,
             IntercomControllerHelpers.computeTransportHealth(
                 SessionPhase.ACTIVE, TransportState.ERROR, 0, false, null

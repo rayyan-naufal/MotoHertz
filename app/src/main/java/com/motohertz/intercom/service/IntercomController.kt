@@ -221,7 +221,9 @@ object IntercomControllerHelpers {
         return when (transportState) {
             TransportState.ERROR, TransportState.UNCONFIGURED -> TransportHealth.ERROR
             TransportState.CONNECTED -> {
-                if (rttMs != null && rttMs > 200) {
+                if (!isHost && phase == SessionPhase.CONNECTING) {
+                    TransportHealth.RECONNECTING
+                } else if (rttMs != null && rttMs > 200) {
                     TransportHealth.DEGRADED
                 } else {
                     TransportHealth.OPTIMAL
