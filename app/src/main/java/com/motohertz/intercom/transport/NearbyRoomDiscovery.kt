@@ -31,6 +31,7 @@ import java.security.SecureRandom
 import java.util.ArrayDeque
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
@@ -93,6 +94,10 @@ class NearbyRoomDiscovery(
     private var multicastLock: WifiManager.MulticastLock? = null
 
     // Layer A: NsdManager state
+    // Use a direct executor for NsdManager callbacks: NsdManager already dispatches on its own
+    // background HandlerThread, and a direct executor can never reject callbacks with
+    // RejectedExecutionException after a scan's ScheduledExecutorService shuts down.
+    private val nsdCallbackExecutor = Executor { it.run() }
     private var nsdManager: NsdManager? = null
     private var nsdDiscoveryListener: NsdManager.DiscoveryListener? = null
     private val nsdApi34Callbacks = ConcurrentHashMap<String, Any>()
@@ -174,7 +179,7 @@ class NearbyRoomDiscovery(
                 }
             }
             if (enableNsd && ctx != null) {
-                startNsdDiscoveryLocked(gen, ctx, exec)
+                startNsdDiscoveryLocked(gen, ctx)
             }
             if (enableWifiDirect && ctx != null) {
                 startWifiDirectDnsSdDiscoveryLocked(gen, ctx)
@@ -230,7 +235,7 @@ class NearbyRoomDiscovery(
         runCatching { networkTracker?.close() }
         networkTracker = null
 
-        scheduler?.shutdownNow()
+        scheduler?.shutdown()
         scheduler = null
 
         if (clearRooms) {
@@ -270,7 +275,7 @@ class NearbyRoomDiscovery(
     // Layer A: Android NsdManager (_motohertz._udp.)
     // -------------------------------------------------------------------------
 
-    private fun startNsdDiscoveryLocked(gen: Int, ctx: Context, exec: ScheduledExecutorService) {
+    private fun startNsdDiscoveryLocked(gen: Int, ctx: Context) {
         val manager = runCatching {
             ctx.getSystemService(Context.NSD_SERVICE) as? NsdManager
         }.getOrNull() ?: return
@@ -306,7 +311,7 @@ class NearbyRoomDiscovery(
                 if (!isActiveGen(gen)) return
                 if (!serviceInfo.serviceType.contains("motohertz", ignoreCase = true)) return
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    trackServiceApi34(gen, manager, serviceInfo, exec)
+                    trackServiceApi34(gen, manager, serviceInfo)
                 } else {
                     enqueueLegacyResolve(gen, manager, serviceInfo)
                 }
@@ -332,7 +337,7 @@ class NearbyRoomDiscovery(
                     NSD_SERVICE_TYPE,
                     NsdManager.PROTOCOL_DNS_SD,
                     wifiNet,
-                    exec,
+                    nsdCallbackExecutor,
                     discoveryListener
                 )
             } else {
@@ -353,11 +358,9 @@ class NearbyRoomDiscovery(
     private fun trackServiceApi34(
         gen: Int,
         manager: NsdManager,
-        serviceInfo: NsdServiceInfo,
-        exec: ScheduledExecutorService
+        serviceInfo: NsdServiceInfo
     ) {
         val serviceName = serviceInfo.serviceName ?: return
-        unregisterSingleApi34Callback(manager, serviceName)
 
         val callback = object : NsdManager.ServiceInfoCallback {
             override fun onServiceInfoCallbackRegistrationFailed(errorCode: Int) {
@@ -391,12 +394,16 @@ class NearbyRoomDiscovery(
             }
         }
 
-        nsdApi34Callbacks[serviceName] = callback
-        runCatching {
-            manager.registerServiceInfoCallback(serviceInfo, exec, callback)
-        }.onFailure {
-            nsdApi34Callbacks.remove(serviceName)
-            safeLogW(TAG, "registerServiceInfoCallback failed for $serviceName: ${it.message}")
+        synchronized(lifecycleLock) {
+            if (!isActiveGen(gen)) return
+            unregisterSingleApi34Callback(manager, serviceName)
+            nsdApi34Callbacks[serviceName] = callback
+            runCatching {
+                manager.registerServiceInfoCallback(serviceInfo, nsdCallbackExecutor, callback)
+            }.onFailure {
+                nsdApi34Callbacks.remove(serviceName)
+                safeLogW(TAG, "registerServiceInfoCallback failed for $serviceName: ${it.message}")
+            }
         }
     }
 

@@ -1,10 +1,23 @@
 import com.android.build.gradle.internal.api.BaseVariantOutputImpl
+import java.util.Properties
 
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+val versionProps = Properties().apply {
+    val versionFile = rootProject.file("version.properties")
+    if (versionFile.exists()) {
+        versionFile.inputStream().use { load(it) }
+    }
+}
+val appVersionMajor = versionProps.getProperty("VERSION_MAJOR", "0").toInt()
+val appVersionMinor = versionProps.getProperty("VERSION_MINOR", "3").toInt()
+val appVersionPatch = versionProps.getProperty("VERSION_PATCH", "0").toInt()
+val appVersionCode = versionProps.getProperty("VERSION_CODE", "11").toInt()
+val appVersionName = "$appVersionMajor.$appVersionMinor.$appVersionPatch"
 
 android {
     namespace = "com.motohertz.intercom"
@@ -14,8 +27,8 @@ android {
         applicationId = "com.motohertz.intercom"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "1.0.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
