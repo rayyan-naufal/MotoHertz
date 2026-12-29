@@ -17,6 +17,7 @@ import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import com.motohertz.intercom.domain.AudioRouteInfo
+import com.motohertz.intercom.domain.MicDeviceType
 import com.motohertz.intercom.domain.RouteDeviceType
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -73,6 +74,9 @@ class TwsAudioRouter(
     private var duckingListener: (Boolean) -> Unit = onDuckingChanged
 
     @Volatile
+    private var preferredInputDeviceListener: ((AudioDeviceInfo?) -> Unit)? = null
+
+    @Volatile
     private var sessionActive: Boolean = false
 
     @Volatile
@@ -86,6 +90,9 @@ class TwsAudioRouter(
 
     @Volatile
     private var outputMode: AudioOutputMode = AudioOutputMode.AUTO
+
+    @Volatile
+    private var micInputMode: MicInputMode = MicInputMode.AUTO
 
     @Volatile
     private var mapsDuckingEnabled: Boolean = true
@@ -217,6 +224,9 @@ class TwsAudioRouter(
                     } else {
                         refreshPassiveRouteInfoLocked()
                     }
+                    if (!callMachine.isCallPaused) {
+                        notifyPreferredInputDeviceLocked()
+                    }
                 } else if (passiveMonitoringActive) {
                     refreshPassiveRouteInfoLocked()
                 }
@@ -231,6 +241,9 @@ class TwsAudioRouter(
                         applyPreferredCommunicationRoute(isRetry = false)
                     } else {
                         refreshPassiveRouteInfoLocked()
+                    }
+                    if (!callMachine.isCallPaused) {
+                        notifyPreferredInputDeviceLocked()
                     }
                 } else if (passiveMonitoringActive) {
                     refreshPassiveRouteInfoLocked()
@@ -250,6 +263,16 @@ class TwsAudioRouter(
 
     fun setDuckingListener(listener: (isDucked: Boolean) -> Unit) {
         duckingListener = listener
+    }
+
+    fun setPreferredInputDeviceListener(listener: ((AudioDeviceInfo?) -> Unit)?) {
+        preferredInputDeviceListener = listener
+    }
+
+    fun resolvePreferredInputDevice(): AudioDeviceInfo? {
+        return synchronized(this) {
+            resolvePreferredInputDeviceLocked().first
+        }
     }
 
     fun isCallPaused(): Boolean = synchronized(this) { callMachine.isCallPaused }
@@ -287,14 +310,17 @@ class TwsAudioRouter(
     fun startSession(
         keepVoiceChannelOpen: Boolean,
         outputMode: AudioOutputMode = AudioOutputMode.AUTO,
-        mapsDuckingEnabled: Boolean = this.mapsDuckingEnabled
+        mapsDuckingEnabled: Boolean = this.mapsDuckingEnabled,
+        micInputMode: MicInputMode = this.micInputMode
     ) {
         this.keepVoiceChannelOpen = keepVoiceChannelOpen
         this.outputMode = outputMode
         this.mapsDuckingEnabled = mapsDuckingEnabled
+        this.micInputMode = micInputMode
 
         if (sessionActive) {
             updateKeepVoiceChannelOpen(keepVoiceChannelOpen)
+            notifyPreferredInputDeviceLocked()
             return
         }
 
@@ -333,6 +359,9 @@ class TwsAudioRouter(
         } else {
             publishPassiveOrDynamicIdleRoute("Dynamic (Idle)")
         }
+        if (!alreadyInCall) {
+            notifyPreferredInputDeviceLocked()
+        }
     }
 
     @Synchronized
@@ -349,6 +378,26 @@ class TwsAudioRouter(
             applyPreferredCommunicationRoute(isRetry = false)
         } else {
             publishPassiveOrDynamicIdleRoute("Dynamic • ${mode.label}")
+        }
+        notifyPreferredInputDeviceLocked()
+    }
+
+    @Synchronized
+    fun updateMicInputMode(mode: MicInputMode) {
+        this.micInputMode = mode
+        if (!sessionActive) {
+            refreshPassiveRouteInfoLocked()
+            return
+        }
+        if (callMachine.isCallPaused) {
+            publishRoute(_routeInfo.value, legacyLabel = "Paused (On Call)")
+            return
+        }
+        notifyPreferredInputDeviceLocked()
+        if (keepVoiceChannelOpen || voiceChannelAcquired) {
+            applyPreferredCommunicationRoute(isRetry = false)
+        } else {
+            publishPassiveOrDynamicIdleRoute("Dynamic • ${outputMode.label}")
         }
     }
 
@@ -999,11 +1048,88 @@ class TwsAudioRouter(
         )
     }
 
-    private fun publishRoute(info: AudioRouteInfo, legacyLabel: String) {
-        _routeInfo.value = info
-        onRouteChanged(legacyLabel)
-        routeInfoListener.invoke(info)
+    private fun toInputCandidate(info: AudioDeviceInfo): InputDeviceCandidate {
+        val type = classifyInputDeviceType(info.type, Build.VERSION.SDK_INT)
+        val name = resolveFriendlyMicName(
+            rawProductName = info.productName?.toString(),
+            micType = type,
+            deviceModel = Build.MODEL
+        )
+        return InputDeviceCandidate(
+            deviceId = info.id,
+            type = type,
+            displayName = name
+        )
     }
+
+    private fun resolvePreferredInputDeviceLocked(): Pair<AudioDeviceInfo?, MicSnapshot> {
+        val inputDevices = runCatching {
+            audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS)
+        }.getOrDefault(emptyArray())
+        val candidates = inputDevices.map { toInputCandidate(it) }
+        val selection = selectPreferredMicCandidate(micInputMode, candidates)
+        val chosen = selection.primary
+        val matchedDevice = if (chosen != null) {
+            inputDevices.firstOrNull { it.id == chosen.deviceId }
+        } else {
+            null
+        }
+        val snapshot = MicSnapshot(
+            micInputMode = micInputMode,
+            micDeviceType = chosen?.type ?: MicDeviceType.PHONE_MIC,
+            displayMicName = chosen?.displayName ?: "Phone Mic",
+            isWiredMicAvailable = candidates.any { it.type == MicDeviceType.WIRED_HEADSET },
+            isBluetoothMicAvailable = candidates.any {
+                it.type == MicDeviceType.BLE_AUDIO || it.type == MicDeviceType.BLUETOOTH_SCO
+            },
+            isMicFallback = selection.isFallback
+        )
+        return matchedDevice to snapshot
+    }
+
+    private fun notifyPreferredInputDeviceLocked() {
+        val listener = preferredInputDeviceListener ?: return
+        val (device, _) = resolvePreferredInputDeviceLocked()
+        listener.invoke(device)
+    }
+
+    private fun publishRoute(info: AudioRouteInfo, legacyLabel: String) {
+        val (_, mic) = resolvePreferredInputDeviceLocked()
+        val enriched = info.copy(
+            micInputMode = mic.micInputMode,
+            micDeviceType = mic.micDeviceType,
+            displayMicName = mic.displayMicName,
+            isWiredMicAvailable = mic.isWiredMicAvailable,
+            isBluetoothMicAvailable = mic.isBluetoothMicAvailable,
+            isMicFallback = mic.isMicFallback
+        )
+        _routeInfo.value = enriched
+        onRouteChanged(legacyLabel)
+        routeInfoListener.invoke(enriched)
+    }
+
+    private data class MicSnapshot(
+        val micInputMode: MicInputMode,
+        val micDeviceType: MicDeviceType,
+        val displayMicName: String,
+        val isWiredMicAvailable: Boolean,
+        val isBluetoothMicAvailable: Boolean,
+        val isMicFallback: Boolean
+    )
+
+    /**
+     * Pure testable descriptor for an Android input [AudioDeviceInfo].
+     */
+    data class InputDeviceCandidate(
+        val deviceId: Int,
+        val type: MicDeviceType,
+        val displayName: String
+    )
+
+    data class MicSelection(
+        val primary: InputDeviceCandidate?,
+        val isFallback: Boolean
+    )
 
     /**
      * Pure testable descriptor for an Android [AudioDeviceInfo].
@@ -1174,10 +1300,84 @@ class TwsAudioRouter(
                 AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> RouteDeviceType.BLUETOOTH_SCO
                 AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> RouteDeviceType.BLUETOOTH_A2DP_ONLY
                 AudioDeviceInfo.TYPE_WIRED_HEADSET,
-                AudioDeviceInfo.TYPE_USB_HEADSET -> RouteDeviceType.WIRED_HEADSET
+                AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                AudioDeviceInfo.TYPE_USB_HEADSET,
+                AudioDeviceInfo.TYPE_USB_DEVICE -> RouteDeviceType.WIRED_HEADSET
                 AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> RouteDeviceType.SPEAKER
                 AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> RouteDeviceType.EARPIECE
                 else -> RouteDeviceType.UNKNOWN
+            }
+        }
+
+        fun classifyInputDeviceType(androidDeviceType: Int, sdkInt: Int = Build.VERSION.SDK_INT): MicDeviceType {
+            if (sdkInt >= Build.VERSION_CODES.S && androidDeviceType == DEVICE_TYPE_BLE_HEADSET) {
+                return MicDeviceType.BLE_AUDIO
+            }
+            return when (androidDeviceType) {
+                AudioDeviceInfo.TYPE_WIRED_HEADSET,
+                AudioDeviceInfo.TYPE_USB_HEADSET,
+                AudioDeviceInfo.TYPE_USB_DEVICE -> MicDeviceType.WIRED_HEADSET
+                AudioDeviceInfo.TYPE_BLUETOOTH_SCO -> MicDeviceType.BLUETOOTH_SCO
+                AudioDeviceInfo.TYPE_BUILTIN_MIC -> MicDeviceType.PHONE_MIC
+                else -> MicDeviceType.UNKNOWN
+            }
+        }
+
+        fun resolveFriendlyMicName(
+            rawProductName: String?,
+            micType: MicDeviceType,
+            deviceModel: String = ""
+        ): String {
+            val clean = rawProductName?.trim().orEmpty()
+            val isGeneric = clean.isBlank() ||
+                (deviceModel.isNotBlank() && clean.equals(deviceModel, ignoreCase = true))
+            return when (micType) {
+                MicDeviceType.WIRED_HEADSET -> if (isGeneric) "Wired / USB Mic" else clean
+                MicDeviceType.BLE_AUDIO -> if (isGeneric) "LE Audio Mic" else "$clean Mic"
+                MicDeviceType.BLUETOOTH_SCO -> if (isGeneric) "BT TWS Mic" else "$clean Mic"
+                MicDeviceType.PHONE_MIC -> "Phone Mic"
+                MicDeviceType.UNKNOWN -> if (isGeneric) "Default Mic" else clean
+            }
+        }
+
+        /**
+         * Pure microphone input route selection.
+         *
+         * - [MicInputMode.AUTO]: Wired/USB Mic -> BLE Audio Mic -> BT SCO Mic -> Phone Mic.
+         * - [MicInputMode.WIRED_HEADSET]: Wired/USB Mic (fallback to Phone Mic -> BT Mic).
+         * - [MicInputMode.BLUETOOTH]: BLE Audio / BT SCO Mic (fallback to Wired -> Phone Mic).
+         * - [MicInputMode.PHONE_MIC]: Built-in Phone Mic (fallback to Wired -> BT Mic).
+         */
+        fun selectPreferredMicCandidate(
+            micInputMode: MicInputMode,
+            candidates: List<InputDeviceCandidate>
+        ): MicSelection {
+            val wired = candidates.firstOrNull { it.type == MicDeviceType.WIRED_HEADSET }
+            val ble = candidates.firstOrNull { it.type == MicDeviceType.BLE_AUDIO }
+            val sco = candidates.firstOrNull { it.type == MicDeviceType.BLUETOOTH_SCO }
+            val phone = candidates.firstOrNull { it.type == MicDeviceType.PHONE_MIC }
+            val bt = ble ?: sco
+
+            return when (micInputMode) {
+                MicInputMode.AUTO -> MicSelection(
+                    primary = wired ?: bt ?: phone,
+                    isFallback = false
+                )
+
+                MicInputMode.WIRED_HEADSET -> MicSelection(
+                    primary = wired ?: phone ?: bt,
+                    isFallback = wired == null
+                )
+
+                MicInputMode.BLUETOOTH -> MicSelection(
+                    primary = bt ?: wired ?: phone,
+                    isFallback = bt == null
+                )
+
+                MicInputMode.PHONE_MIC -> MicSelection(
+                    primary = phone ?: wired ?: bt,
+                    isFallback = phone == null
+                )
             }
         }
 

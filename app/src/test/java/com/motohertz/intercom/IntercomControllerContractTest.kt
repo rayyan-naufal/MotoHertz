@@ -1,6 +1,7 @@
 package com.motohertz.intercom
 
 import com.motohertz.intercom.audio.AudioOutputMode
+import com.motohertz.intercom.audio.MicInputMode
 import com.motohertz.intercom.core.QrPayloadCodec
 import com.motohertz.intercom.data.IntercomConfig
 import com.motohertz.intercom.data.MicMode
@@ -368,6 +369,7 @@ class IntercomControllerContractTest {
         override fun sendNudge(targetPeerId: Int) = Unit
         override fun cycleMicMode() = setMicMode(roomState.value.localMicMode.next())
         override fun updateOutputMode(mode: AudioOutputMode) = Unit
+        override fun updateMicInputMode(mode: MicInputMode) = Unit
         override fun setKeepCommModeOpen(enabled: Boolean) = Unit
         override fun updateWindFilter(level: WindFilterLevel) = Unit
         override fun updateVoxThresholdDbfs(dbfs: Float) = Unit

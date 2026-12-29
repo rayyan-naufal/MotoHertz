@@ -35,6 +35,7 @@ import com.motohertz.intercom.BuildConfig
 import com.motohertz.intercom.R
 import com.motohertz.intercom.audio.AudioEngine
 import com.motohertz.intercom.audio.AudioOutputMode
+import com.motohertz.intercom.audio.MicInputMode
 import com.motohertz.intercom.audio.TwsAudioRouter
 import com.motohertz.intercom.core.ImaAdpcmCodec
 import com.motohertz.intercom.core.PacketProtocol
@@ -571,7 +572,13 @@ class IntercomService : Service(), IntercomController {
                 handleThermalSnapshotChanged(snapshot)
             }
         }.onFailure { Log.w(TAG, "powerGuard.startMonitoring failed", it) }
-        runCatching { twsRouter.startPassiveMonitoring() }
+        runCatching {
+            twsRouter.setPreferredInputDeviceListener { device ->
+                audioEngine.updatePreferredInputDevice(device)
+            }
+            twsRouter.updateMicInputMode(initialConfig.micInputMode)
+            twsRouter.startPassiveMonitoring()
+        }
             .onFailure { Log.w(TAG, "twsRouter.startPassiveMonitoring failed", it) }
 
         observeEngineFlows()
@@ -857,7 +864,12 @@ class IntercomService : Service(), IntercomController {
         keepStartedForActiveSession()
 
         powerGuard.acquireSessionWakeLock()
-        twsRouter.startSession(cfg.keepVoiceChannelOpen, cfg.audioOutputMode, cfg.mapsDuckingEnabled)
+        twsRouter.startSession(
+            cfg.keepVoiceChannelOpen,
+            cfg.audioOutputMode,
+            cfg.mapsDuckingEnabled,
+            cfg.micInputMode
+        )
         val started = audioEngine.startSoloLoopbackTest(cfg)
         if (!started) {
             stopMicLoopbackTest()
@@ -1019,6 +1031,12 @@ class IntercomService : Service(), IntercomController {
             twsRouter.updateOutputMode(mode)
         }
         updateLegacySnapshot(refreshNotification = false) { copy(audioOutputMode = mode) }
+    }
+
+    override fun updateMicInputMode(mode: MicInputMode) {
+        prefs.micInputMode = mode
+        refreshConfigFromPrefs()
+        twsRouter.updateMicInputMode(mode)
     }
 
     override fun setKeepCommModeOpen(enabled: Boolean) {
@@ -1275,7 +1293,12 @@ class IntercomService : Service(), IntercomController {
         keepStartedForActiveSession()
 
         powerGuard.acquireSessionWakeLock()
-        twsRouter.startSession(cfg.keepVoiceChannelOpen, cfg.audioOutputMode, cfg.mapsDuckingEnabled)
+        twsRouter.startSession(
+            cfg.keepVoiceChannelOpen,
+            cfg.audioOutputMode,
+            cfg.mapsDuckingEnabled,
+            cfg.micInputMode
+        )
         audioEngine.setLoopbackEnabled(false)
         audioEngine.setMuted(false)
         audioEngine.setPttPressed(false)
@@ -1716,6 +1739,7 @@ class IntercomService : Service(), IntercomController {
         prefs.micGainPercent = cfg.micGainPercent
         prefs.keepVoiceChannelOpen = cfg.keepVoiceChannelOpen
         prefs.audioOutputMode = cfg.audioOutputMode
+        prefs.micInputMode = cfg.micInputMode
         prefs.soundCuesEnabled = cfg.soundCuesEnabled
         prefs.hwNoiseSuppressor = cfg.hwNoiseSuppressor
         prefs.hwEchoCanceler = cfg.hwEchoCanceler
@@ -1749,8 +1773,11 @@ class IntercomService : Service(), IntercomController {
         if (roomRunning || loopbackRunning) {
             audioEngine.applyConfig(loaded)
             twsRouter.updateOutputMode(loaded.audioOutputMode)
+            twsRouter.updateMicInputMode(loaded.micInputMode)
             twsRouter.updateKeepVoiceChannelOpen(loaded.keepVoiceChannelOpen)
             twsRouter.updateMapsDuckingEnabled(loaded.mapsDuckingEnabled)
+        } else {
+            twsRouter.updateMicInputMode(loaded.micInputMode)
         }
         if (roomRunning) {
             roomSessionManager.updateLocalState(micMode = loaded.micMode)

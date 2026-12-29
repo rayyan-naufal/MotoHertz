@@ -24,8 +24,10 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.BluetoothAudio
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.PhoneInTalk
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.SettingsInputComponent
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -48,7 +50,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.motohertz.intercom.audio.AudioOutputMode
+import com.motohertz.intercom.audio.MicInputMode
 import com.motohertz.intercom.domain.AudioRouteInfo
+import com.motohertz.intercom.domain.MicDeviceType
 import com.motohertz.intercom.domain.RouteDeviceType
 import com.motohertz.intercom.service.IntercomController
 import com.motohertz.intercom.ui.components.MotoCard
@@ -91,9 +95,11 @@ fun AudioOutputSheet(
         AudioOutputSheetContent(
             audioRoute = audioRoute,
             selectedMode = config.audioOutputMode,
+            selectedMicInputMode = config.micInputMode,
             keepCommModeOpen = config.keepVoiceChannelOpen,
             mapsDuckingEnabled = config.mapsDuckingEnabled,
             onSelectMode = controller::updateOutputMode,
+            onSelectMicInputMode = controller::updateMicInputMode,
             onToggleKeepCommModeOpen = controller::setKeepCommModeOpen,
             onToggleMapsDucking = { enabled ->
                 controller.updateSettings { it.copy(mapsDuckingEnabled = enabled) }
@@ -106,9 +112,11 @@ fun AudioOutputSheet(
 fun AudioOutputSheetContent(
     audioRoute: AudioRouteInfo,
     selectedMode: AudioOutputMode,
+    selectedMicInputMode: MicInputMode = MicInputMode.AUTO,
     keepCommModeOpen: Boolean,
     mapsDuckingEnabled: Boolean,
     onSelectMode: (AudioOutputMode) -> Unit,
+    onSelectMicInputMode: (MicInputMode) -> Unit = {},
     onToggleKeepCommModeOpen: (Boolean) -> Unit,
     onToggleMapsDucking: (Boolean) -> Unit,
     modifier: Modifier = Modifier
@@ -123,7 +131,7 @@ fun AudioOutputSheetContent(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text(
-            text = "Audio Output & TWS",
+            text = "Audio Output & Microphone",
             style = MotoTextStyles.SheetTitle,
             color = MotoColors.TextPrimary
         )
@@ -196,8 +204,73 @@ fun AudioOutputSheetContent(
                             RouteBadgePill(text = "Channel Locked", accent = MotoColors.Cyan)
                         }
                     }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Mic,
+                            contentDescription = null,
+                            tint = if (audioRoute.isMicFallback) MotoColors.Amber else MotoColors.Cyan,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "Mic: ${audioRoute.displayMicName}" +
+                                if (audioRoute.isMicFallback) " (Fallback)" else "",
+                            style = MotoTextStyles.MicroCaption,
+                            color = if (audioRoute.isMicFallback) MotoColors.Amber else MotoColors.TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
+        }
+
+        // Selectable Microphone Input Source
+        MotoSectionHeader(title = "Microphone Input")
+
+        MotoCard(
+            containerColor = MotoColors.SurfaceCard,
+            contentPadding = PaddingValues(6.dp)
+        ) {
+            OutputModeOptionRow(
+                title = "Auto (Prefer Wired / TWS)",
+                subtitle = "Uses plugged-in wired/USB mic first, then Bluetooth TWS, then phone mic",
+                icon = Icons.Rounded.Mic,
+                selected = selectedMicInputMode == MicInputMode.AUTO,
+                onClick = { onSelectMicInputMode(MicInputMode.AUTO) }
+            )
+            OutputModeOptionRow(
+                title = "Wired / USB Headset Mic",
+                subtitle = if (audioRoute.isWiredMicAvailable) {
+                    "Forces wired 3.5mm or USB-C headset microphone (Detected)"
+                } else {
+                    "Forces wired 3.5mm or USB-C headset microphone when plugged in"
+                },
+                icon = Icons.Rounded.SettingsInputComponent,
+                selected = selectedMicInputMode == MicInputMode.WIRED_HEADSET,
+                onClick = { onSelectMicInputMode(MicInputMode.WIRED_HEADSET) }
+            )
+            OutputModeOptionRow(
+                title = "Bluetooth TWS Mic",
+                subtitle = if (audioRoute.isBluetoothMicAvailable) {
+                    "Forces Bluetooth TWS microphone (Detected)"
+                } else {
+                    "Forces Bluetooth TWS microphone (SCO / LE Audio)"
+                },
+                icon = Icons.Rounded.BluetoothAudio,
+                selected = selectedMicInputMode == MicInputMode.BLUETOOTH,
+                onClick = { onSelectMicInputMode(MicInputMode.BLUETOOTH) }
+            )
+            OutputModeOptionRow(
+                title = "Phone Mic (Built-in)",
+                subtitle = "Uses the phone's built-in mic (ideal for mic-less IEMs or helmet mic placement)",
+                icon = Icons.Rounded.Smartphone,
+                selected = selectedMicInputMode == MicInputMode.PHONE_MIC,
+                onClick = { onSelectMicInputMode(MicInputMode.PHONE_MIC) }
+            )
         }
 
         // Selectable Output Modes

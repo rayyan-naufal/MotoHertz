@@ -507,11 +507,21 @@ fun VoxCalibratorSheetContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        text = "Output Route",
-                        style = MotoTextStyles.MicroCaption,
-                        color = MotoColors.TextSecondary
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Output Route",
+                            style = MotoTextStyles.MicroCaption,
+                            color = MotoColors.TextSecondary
+                        )
+                        Text(
+                            text = "Active Mic: ${audioRoute.displayMicName}",
+                            style = MotoTextStyles.MicroCaption,
+                            color = MotoColors.Cyan,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
                     TwsStatusChip(
                         audioRoute = audioRoute,
                         onClick = onOpenAudioOutput

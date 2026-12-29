@@ -1,10 +1,14 @@
 package com.motohertz.intercom
 
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import com.motohertz.intercom.audio.AudioOutputMode
+import com.motohertz.intercom.audio.MicInputMode
 import com.motohertz.intercom.audio.TwsAudioRouter
 import com.motohertz.intercom.audio.TwsAudioRouter.AudioDeviceCandidate
 import com.motohertz.intercom.audio.TwsAudioRouter.CallInterruptionMachine
+import com.motohertz.intercom.audio.TwsAudioRouter.InputDeviceCandidate
+import com.motohertz.intercom.domain.MicDeviceType
 import com.motohertz.intercom.domain.RouteDeviceType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -161,5 +165,88 @@ class TwsAudioRouterTest {
             RouteDeviceType.UNKNOWN,
             TwsAudioRouter.classifyAudioDeviceType(TwsAudioRouter.DEVICE_TYPE_BLE_HEADSET, sdkInt = 30)
         )
+    }
+
+    @Test
+    fun wiredHeadphonesAndUsbDevicesAreClassifiedAsWiredOutputAndInput() {
+        assertEquals(
+            RouteDeviceType.WIRED_HEADSET,
+            TwsAudioRouter.classifyAudioDeviceType(AudioDeviceInfo.TYPE_WIRED_HEADPHONES, sdkInt = 34)
+        )
+        assertEquals(
+            RouteDeviceType.WIRED_HEADSET,
+            TwsAudioRouter.classifyAudioDeviceType(AudioDeviceInfo.TYPE_USB_DEVICE, sdkInt = 34)
+        )
+        assertEquals(
+            MicDeviceType.WIRED_HEADSET,
+            TwsAudioRouter.classifyInputDeviceType(AudioDeviceInfo.TYPE_WIRED_HEADSET, sdkInt = 34)
+        )
+        assertEquals(
+            MicDeviceType.WIRED_HEADSET,
+            TwsAudioRouter.classifyInputDeviceType(AudioDeviceInfo.TYPE_USB_HEADSET, sdkInt = 34)
+        )
+        assertEquals(
+            MicDeviceType.WIRED_HEADSET,
+            TwsAudioRouter.classifyInputDeviceType(AudioDeviceInfo.TYPE_USB_DEVICE, sdkInt = 34)
+        )
+        assertEquals(
+            MicDeviceType.PHONE_MIC,
+            TwsAudioRouter.classifyInputDeviceType(AudioDeviceInfo.TYPE_BUILTIN_MIC, sdkInt = 34)
+        )
+        assertEquals(
+            MicDeviceType.BLE_AUDIO,
+            TwsAudioRouter.classifyInputDeviceType(TwsAudioRouter.DEVICE_TYPE_BLE_HEADSET, sdkInt = 31)
+        )
+    }
+
+    @Test
+    fun micInputSelectionPrefersWiredInAutoAndHonorsExplicitOverrides() {
+        val wiredMic = InputDeviceCandidate(10, MicDeviceType.WIRED_HEADSET, "USB-C Headset")
+        val bleMic = InputDeviceCandidate(11, MicDeviceType.BLE_AUDIO, "Galaxy Buds2 Pro Mic")
+        val scoMic = InputDeviceCandidate(12, MicDeviceType.BLUETOOTH_SCO, "Redmi Buds Mic")
+        val phoneMic = InputDeviceCandidate(13, MicDeviceType.PHONE_MIC, "Phone Mic")
+
+        val all = listOf(phoneMic, scoMic, bleMic, wiredMic)
+
+        // AUTO prefers Wired/USB -> BLE -> SCO -> Phone
+        val autoWithWired = TwsAudioRouter.selectPreferredMicCandidate(MicInputMode.AUTO, all)
+        assertEquals(wiredMic, autoWithWired.primary)
+        assertFalse(autoWithWired.isFallback)
+
+        val autoWithoutWired = TwsAudioRouter.selectPreferredMicCandidate(
+            MicInputMode.AUTO,
+            listOf(phoneMic, scoMic, bleMic)
+        )
+        assertEquals(bleMic, autoWithoutWired.primary)
+        assertFalse(autoWithoutWired.isFallback)
+
+        // Explicit PHONE_MIC forces built-in mic even when wired/BT are plugged in
+        val forcePhone = TwsAudioRouter.selectPreferredMicCandidate(MicInputMode.PHONE_MIC, all)
+        assertEquals(phoneMic, forcePhone.primary)
+        assertFalse(forcePhone.isFallback)
+
+        // Explicit WIRED_HEADSET forces wired mic; marks fallback if unplugged
+        val forceWired = TwsAudioRouter.selectPreferredMicCandidate(MicInputMode.WIRED_HEADSET, all)
+        assertEquals(wiredMic, forceWired.primary)
+        assertFalse(forceWired.isFallback)
+
+        val wiredUnplugged = TwsAudioRouter.selectPreferredMicCandidate(
+            MicInputMode.WIRED_HEADSET,
+            listOf(phoneMic, scoMic)
+        )
+        assertEquals(phoneMic, wiredUnplugged.primary)
+        assertTrue(wiredUnplugged.isFallback)
+
+        // Explicit BLUETOOTH forces BT mic; marks fallback if disconnected
+        val forceBt = TwsAudioRouter.selectPreferredMicCandidate(MicInputMode.BLUETOOTH, all)
+        assertEquals(bleMic, forceBt.primary)
+        assertFalse(forceBt.isFallback)
+
+        val btDisconnected = TwsAudioRouter.selectPreferredMicCandidate(
+            MicInputMode.BLUETOOTH,
+            listOf(phoneMic, wiredMic)
+        )
+        assertEquals(wiredMic, btDisconnected.primary)
+        assertTrue(btDisconnected.isFallback)
     }
 }

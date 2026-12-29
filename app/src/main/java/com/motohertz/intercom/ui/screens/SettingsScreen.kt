@@ -511,8 +511,8 @@ fun SettingsScreenContent(
 
                     SettingsNavigationRow(
                         icon = Icons.AutoMirrored.Rounded.VolumeUp,
-                        title = "Audio Output & TWS Route",
-                        subtitle = "Current mode: ${config.audioOutputMode.label}",
+                        title = "Audio Output & Microphone",
+                        subtitle = "Output: ${config.audioOutputMode.label} • Mic: ${config.micInputMode.label}",
                         accent = MotoColors.Emerald,
                         onClick = onOpenAudioOutput
                     )

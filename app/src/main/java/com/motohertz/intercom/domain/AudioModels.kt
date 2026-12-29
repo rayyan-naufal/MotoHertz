@@ -2,6 +2,7 @@ package com.motohertz.intercom.domain
 
 import androidx.compose.runtime.Immutable
 import com.motohertz.intercom.audio.AudioOutputMode
+import com.motohertz.intercom.audio.MicInputMode
 import com.motohertz.intercom.core.VoxDetector
 
 /**
@@ -28,6 +29,17 @@ enum class RouteDeviceType(val label: String) {
 }
 
 /**
+ * Physical microphone input classification discovered via Android AudioManager (`GET_DEVICES_INPUTS`).
+ */
+enum class MicDeviceType(val label: String) {
+    WIRED_HEADSET("Wired / USB Mic"),
+    BLE_AUDIO("LE Audio Mic"),
+    BLUETOOTH_SCO("BT SCO Mic"),
+    PHONE_MIC("Phone Mic"),
+    UNKNOWN("Default Mic")
+}
+
+/**
  * Live audio output & TWS route state shared across Lobby, Active Room, and VOX Calibrator.
  */
 @Immutable
@@ -42,7 +54,13 @@ data class AudioRouteInfo(
     val isCommModeLocked: Boolean = true,
     val isVoiceChannelActive: Boolean = false,
     val isCallPaused: Boolean = false,
-    val isFallback: Boolean = false
+    val isFallback: Boolean = false,
+    val micInputMode: MicInputMode = MicInputMode.AUTO,
+    val micDeviceType: MicDeviceType = MicDeviceType.PHONE_MIC,
+    val displayMicName: String = "Phone Mic",
+    val isWiredMicAvailable: Boolean = false,
+    val isBluetoothMicAvailable: Boolean = false,
+    val isMicFallback: Boolean = false
 )
 
 /**

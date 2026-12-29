@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.AudioTrack
@@ -187,6 +188,13 @@ class AudioEngine(
 
     fun setRxDucking(ducked: Boolean) {
         audioMixer.setExternalDuckGain(if (ducked) MAPS_DUCK_GAIN else 1.0f)
+    }
+
+    @Synchronized
+    fun updatePreferredInputDevice(device: AudioDeviceInfo?) {
+        val rec = audioRecord ?: return
+        if (!hardwareActive.get()) return
+        applyPreferredInputDevice(rec, device)
     }
 
     @Synchronized
@@ -530,10 +538,19 @@ class AudioEngine(
                     rec.release()
                     error("AudioRecord failed to initialize")
                 }
+                applyPreferredInputDevice(rec, router.resolvePreferredInputDevice())
             }
         }.onFailure {
             Log.e(TAG, "createAudioRecord failed", it)
         }.getOrNull()
+    }
+
+    private fun applyPreferredInputDevice(record: AudioRecord, device: AudioDeviceInfo?) {
+        val ok = runCatching { record.setPreferredDevice(device) }.getOrDefault(false)
+        Log.d(
+            TAG,
+            "AudioRecord.setPreferredDevice(name=${device?.productName ?: "default"}, type=${device?.type}) -> $ok"
+        )
     }
 
     private fun createAudioTrack(): AudioTrack? {

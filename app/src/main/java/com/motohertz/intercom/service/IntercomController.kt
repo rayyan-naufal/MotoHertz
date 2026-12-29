@@ -1,6 +1,7 @@
 package com.motohertz.intercom.service
 
 import com.motohertz.intercom.audio.AudioOutputMode
+import com.motohertz.intercom.audio.MicInputMode
 import com.motohertz.intercom.core.PacketProtocol
 import com.motohertz.intercom.core.QrPayloadCodec
 import com.motohertz.intercom.data.IntercomConfig
@@ -88,6 +89,7 @@ interface IntercomController {
     fun sendNudge(targetPeerId: Int = 0)
     fun cycleMicMode()
     fun updateOutputMode(mode: AudioOutputMode)
+    fun updateMicInputMode(mode: MicInputMode)
     fun setKeepCommModeOpen(enabled: Boolean)
     fun updateWindFilter(level: WindFilterLevel)
     fun updateVoxThresholdDbfs(dbfs: Float)
@@ -265,6 +267,8 @@ object IntercomControllerHelpers {
             appendLine(
                 "Audio: route=${roomState.audioRouteInfo.displayDeviceName} " +
                     "(${roomState.audioRouteInfo.deviceType.label}), " +
+                    "micInput=${config.micInputMode.label} -> ${roomState.audioRouteInfo.displayMicName} " +
+                    "(${roomState.audioRouteInfo.micDeviceType.label}), " +
                     "mode=${roomState.localMicMode.label}, muted=${roomState.isMuted}, " +
                     "wind=${config.windFilterLevel.label} (${config.windFilterLevel.cutoffHz}Hz), " +
                     "vox=${config.voxThresholdDb}dBFS, adaptive=${config.adaptiveWindFloor}, " +

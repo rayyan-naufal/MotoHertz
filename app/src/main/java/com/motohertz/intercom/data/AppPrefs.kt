@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.runtime.Immutable
 import com.motohertz.intercom.audio.AudioOutputMode
+import com.motohertz.intercom.audio.MicInputMode
 import com.motohertz.intercom.core.PacketProtocol
 import com.motohertz.intercom.core.VoxDetector
 import com.motohertz.intercom.domain.RiderAvatars
@@ -70,7 +71,8 @@ data class IntercomConfig(
     val internetRelayUrl: String = "",
     val internetRoomCode: String = "",
     val thermalEcoAutoEnabled: Boolean = true,
-    val preferredRidingMode: RidingMode = RidingMode.POCKET_LOCK
+    val preferredRidingMode: RidingMode = RidingMode.POCKET_LOCK,
+    val micInputMode: MicInputMode = MicInputMode.AUTO
 )
 
 class AppPrefs(private val prefs: SharedPreferences) {
@@ -283,6 +285,14 @@ class AppPrefs(private val prefs: SharedPreferences) {
         }.getOrDefault(AudioOutputMode.AUTO)
         set(value) = prefs.edit().putString(KEY_AUDIO_OUTPUT_MODE, value.name).apply()
 
+    var micInputMode: MicInputMode
+        get() = runCatching {
+            MicInputMode.valueOf(
+                safeGetString(KEY_MIC_INPUT_MODE, MicInputMode.AUTO.name)
+            )
+        }.getOrDefault(MicInputMode.AUTO)
+        set(value) = prefs.edit().putString(KEY_MIC_INPUT_MODE, value.name).apply()
+
     /** Soft synthesized earcons enabled. */
     var soundCuesEnabled: Boolean
         get() = safeGetBoolean(KEY_SOUND_CUES_ENABLED, true)
@@ -385,7 +395,8 @@ class AppPrefs(private val prefs: SharedPreferences) {
         internetRelayUrl = internetRelayUrl,
         internetRoomCode = internetRoomCode,
         thermalEcoAutoEnabled = thermalEcoAutoEnabled,
-        preferredRidingMode = preferredRidingMode
+        preferredRidingMode = preferredRidingMode,
+        micInputMode = micInputMode
     )
 
     companion object {
@@ -433,6 +444,7 @@ class AppPrefs(private val prefs: SharedPreferences) {
         private const val KEY_MIC_GAIN_PERCENT = "mic_gain_percent"
         private const val KEY_KEEP_VOICE_CHANNEL_OPEN = "keep_voice_channel_open"
         private const val KEY_AUDIO_OUTPUT_MODE = "audio_output_mode"
+        private const val KEY_MIC_INPUT_MODE = "mic_input_mode"
         private const val KEY_SOUND_CUES_ENABLED = "sound_cues_enabled"
         private const val KEY_HAPTIC_FEEDBACK = "haptic_feedback_enabled"
         private const val KEY_VOLUME_KEY_CONTROL = "volume_key_control_enabled"
